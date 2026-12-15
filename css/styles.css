@@ -869,6 +869,7 @@ body:not(.is-authenticated) .sidebar-nav { opacity: 0.45; pointer-events: none; 
 }
 .badge-admin { color: #6d28d9; background: #f1eafe; border-color: #ddd0fb; }
 .badge-matcher { color: #175e57; background: var(--primary-soft); border-color: #cfe8e3; }
+.badge-supervisor { color: #92400e; background: #fef3c7; border-color: #fde68a; }
 .badge-active { color: var(--success); background: var(--success-soft); border-color: #c8e8d5; }
 .badge-inactive { color: var(--danger); background: var(--danger-soft); border-color: #f1caca; }
 .badge-legacy { color: var(--warn); background: var(--warn-soft); border-color: #eed98f; }

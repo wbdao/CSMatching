@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261215-10" />
+  <link rel="stylesheet" href="css/styles.css?v=20261215-11" />
 </head>
 <body>
   <div class="app-shell">
@@ -542,7 +542,7 @@
             <div class="user-stats" aria-label="إحصاءات المستخدمين">
               <article><span>إجمالي المستخدمين</span><strong id="usersTotalStat">-</strong></article>
               <article><span>المفعّلون</span><strong id="usersActiveStat">-</strong></article>
-              <article><span>الأدمن</span><strong id="usersAdminStat">-</strong></article>
+              <article><span>المشرفون</span><strong id="usersAdminStat">-</strong></article>
               <article><span>الموقوفون</span><strong id="usersInactiveStat">-</strong></article>
             </div>
 
@@ -557,8 +557,8 @@
                   <option value="all">كل المستخدمين</option>
                   <option value="active">المفعّلون فقط</option>
                   <option value="inactive">الموقوفون فقط</option>
-                  <option value="admin">الأدمن فقط</option>
-                  <option value="matcher">القائمون بالمطابقة فقط</option>
+                  <option value="supervisor">المشرفون فقط</option>
+                  <option value="matcher">المحاسبون فقط</option>
                 </select>
               </label>
               <button id="refreshUsersBtn" class="btn btn-secondary" type="button">تحديث القائمة</button>
@@ -595,9 +595,11 @@
                 <label class="field">
                   <span>الدور</span>
                   <select id="u_role">
-                    <option value="matcher">قائم بالمطابقة</option>
-                    <option value="admin">أدمن</option>
+                    <option value="matcher">محاسب</option>
+                    <option value="supervisor">مشرف</option>
+                    <option value="admin" id="u_roleAdminOption" hidden disabled>أدمن (الحساب الرئيسي فقط)</option>
                   </select>
+                  <small class="hint">لا يمكن إنشاء أدمن آخر؛ الأدوار المتاحة محاسب أو مشرف فقط.</small>
                 </label>
                 <label class="field">
                   <span>حالة الحساب</span>
@@ -689,7 +691,7 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261215-10"></script>
-  <script src="js/app.js?v=20261215-10"></script>
+  <script src="js/api.js?v=20261215-11"></script>
+  <script src="js/app.js?v=20261215-11"></script>
 </body>
 </html>
