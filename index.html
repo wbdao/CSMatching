@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261215-12" />
+  <link rel="stylesheet" href="css/styles.css?v=20261215-13" />
 </head>
 <body>
   <div class="app-shell">
@@ -59,6 +59,10 @@
         </a>
       </nav>
 
+      <button id="installAppBtn" class="sidebar-install hidden" type="button">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m7 10 5 5 5-5"/><path d="M12 15V3"/></svg>
+        <span>تثبيت التطبيق على الجهاز</span>
+      </button>
       <button id="logoutBtn" class="sidebar-logout hidden" type="button">
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
         <span>تسجيل خروج</span>
@@ -139,19 +143,13 @@
             <article class="stat-card">
               <span class="stat-label">مجموعات المخازن المسموح بها</span>
               <strong id="currentUserGroups" class="stat-value chips-inline">-</strong>
-              <span class="stat-caption">نطاق البحث والحفظ</span>
+              <span class="stat-caption">نطاق البحث والحفظ داخل صلاحيتك</span>
             </article>
-            <article class="stat-card workflow-card">
-              <span class="stat-label">خطوات المطابقة</span>
-              <ol class="workflow-steps">
-                <li><span>1</span>ابحث</li>
-                <li><span>2</span>راجع</li>
-                <li><span>3</span>سجّل واحفظ</li>
-              </ol>
+            <article class="stat-card">
+              <span class="stat-label">الدور</span>
+              <strong id="currentUserRole" class="stat-value">-</strong>
+              <span class="stat-caption">صلاحيات حسابك في النظام</span>
             </article>
-            <div class="overview-actions">
-              <button id="installAppBtn" class="btn btn-secondary hidden" type="button">تثبيت التطبيق على الجهاز</button>
-            </div>
             </div>
 
             <div class="quick-actions" aria-label="إجراءات سريعة">
@@ -692,7 +690,7 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261215-12"></script>
-  <script src="js/app.js?v=20261215-12"></script>
+  <script src="js/api.js?v=20261215-13"></script>
+  <script src="js/app.js?v=20261215-13"></script>
 </body>
 </html>
