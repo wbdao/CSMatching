@@ -5,6 +5,10 @@
     session: null,
     selectedCustomer: null,
     isBusy: false,
+    searchRequestSeq: 0,
+    customerRequestSeq: 0,
+    pendingSaveRequestId: "",
+    matchDateManuallyEdited: false,
   };
 
   const els = {};
@@ -68,6 +72,7 @@
     els.m_currentAddress = document.getElementById("m_currentAddress");
     els.m_correctAddress = document.getElementById("m_correctAddress");
     els.m_systemBalance = document.getElementById("m_systemBalance");
+    els.m_systemBalanceEditReason = document.getElementById("m_systemBalanceEditReason");
     els.m_customerBooksBalance = document.getElementById("m_customerBooksBalance");
     els.m_difference = document.getElementById("m_difference");
     els.m_matchStatus = document.getElementById("m_matchStatus");
@@ -93,6 +98,14 @@
 
     els.m_systemBalance.addEventListener("input", updateCalculatedFields);
     els.m_customerBooksBalance.addEventListener("input", updateCalculatedFields);
+    els.m_matchDate.addEventListener("input", () => {
+      state.matchDateManuallyEdited = true;
+    });
+    // Editing the form after a failed/uncertain save means the next submit
+    // is a new record, so it must not reuse the previous request id.
+    els.matchForm.addEventListener("input", () => {
+      state.pendingSaveRequestId = "";
+    });
   }
 
   function applyApiConfigState() {
@@ -102,26 +115,29 @@
 
   async function restoreSession() {
     const session = getSession();
-    if (!session || !session.token) {
+    if (!session || !session.token || isTokenExpired(session.token)) {
+      clearSession();
       showLoggedOut();
       return;
     }
 
-    // Optimistically show session, then validate if API is configured.
-    state.session = session;
-    showLoggedIn(session);
+    if (!isApiConfigured()) {
+      clearSession();
+      showLoggedOut();
+      return;
+    }
 
-    if (!isApiConfigured()) return;
-
+    showLoggedOut();
+    showMessage(els.loginMessage, "جارٍ التحقق من الجلسة...", "info");
     try {
       const res = await api.me();
-      if (res && res.user) {
-        state.session = { ...session, user: res.user, token: session.token };
-        setSession(state.session);
-        showLoggedIn(state.session);
-      }
+      if (!res || !res.user) throw new Error("Invalid session");
+      state.session = { ...session, user: res.user, token: session.token };
+      setSession(state.session);
+      showLoggedIn(state.session);
+      clearMessage(els.loginMessage);
+      warnIfNoWarehouseGroups(res.user);
     } catch (err) {
-      // Token may be expired/invalid
       clearSession();
       state.session = null;
       showLoggedOut();
@@ -156,7 +172,9 @@
       setSession(session);
       showLoggedIn(session);
       els.loginForm.reset();
-      showMessage(els.searchMessage, "تم تسجيل الدخول. يمكنك البحث عن العملاء الآن.", "success");
+      if (!warnIfNoWarehouseGroups(res.user)) {
+        showMessage(els.searchMessage, "تم تسجيل الدخول. يمكنك البحث عن العملاء الآن.", "success");
+      }
     } catch (err) {
       showMessage(els.loginMessage, err.message || "فشل تسجيل الدخول.", "error");
     } finally {
@@ -164,10 +182,25 @@
     }
   }
 
-  function logout() {
+  async function logout() {
+    const hadSession = Boolean(state.session?.token);
+    if (hadSession && isApiConfigured()) {
+      try {
+        // Best effort only: local logout must not hang on a slow network.
+        await Promise.race([
+          api.logout(),
+          new Promise((resolve) => setTimeout(resolve, 3000)),
+        ]);
+      } catch (err) {
+        // The token still expires server-side; local state is cleared below.
+      }
+    }
     clearSession();
     state.session = null;
     state.selectedCustomer = null;
+    state.pendingSaveRequestId = "";
+    state.searchRequestSeq += 1;
+    state.customerRequestSeq += 1;
     els.searchResults.innerHTML = "";
     els.searchInput.value = "";
     clearMessage(els.searchMessage);
@@ -179,6 +212,7 @@
 
   function showLoggedIn(session) {
     const user = session?.user || {};
+    document.body.classList.add("is-authenticated");
     els.loginSection.classList.add("hidden");
     els.appSection.classList.remove("hidden");
     els.sessionBadge.classList.remove("hidden");
@@ -188,10 +222,12 @@
     els.m_performedBy.value = user.displayName || user.username || "";
     if (!els.m_matchDate.value) {
       els.m_matchDate.value = toLocalDateTimeInputValue(new Date());
+      state.matchDateManuallyEdited = false;
     }
   }
 
   function showLoggedOut() {
+    document.body.classList.remove("is-authenticated");
     els.loginSection.classList.remove("hidden");
     els.appSection.classList.add("hidden");
     els.sessionBadge.classList.add("hidden");
@@ -209,22 +245,33 @@
       return;
     }
 
+    const requestSeq = ++state.searchRequestSeq;
     setBusy(els.searchBtn, true, "جارٍ البحث...");
     els.searchResults.innerHTML = '<div class="empty-state">جارٍ البحث...</div>';
     try {
       const res = await api.searchCustomers(q);
+      if (requestSeq !== state.searchRequestSeq) return;
       const items = Array.isArray(res.items) ? res.items : [];
       renderSearchResults(items);
       if (!items.length) {
         showMessage(els.searchMessage, "لا توجد نتائج مطابقة ضمن صلاحياتك.", "warn");
+      } else if (res.hasMore) {
+        showMessage(
+          els.searchMessage,
+          `يتم عرض أول ${items.length} نتيجة فقط، وهناك نتائج أخرى. ضيّق البحث بالكود أو رقم الهاتف.`,
+          "warn"
+        );
       } else {
         showMessage(els.searchMessage, `تم العثور على ${items.length} نتيجة.`, "success");
       }
     } catch (err) {
+      if (requestSeq !== state.searchRequestSeq) return;
       els.searchResults.innerHTML = "";
       handleApiError(err, els.searchMessage, "تعذر تنفيذ البحث.");
     } finally {
-      setBusy(els.searchBtn, false, "بحث");
+      if (requestSeq === state.searchRequestSeq) {
+        setBusy(els.searchBtn, false, "بحث");
+      }
     }
   }
 
@@ -269,18 +316,23 @@
 
   async function loadCustomer(account) {
     if (!ensureSession()) return;
+    const requestSeq = ++state.customerRequestSeq;
     clearMessage(els.saveMessage);
     showMessage(els.searchMessage, "جارٍ تحميل بيانات العميل...", "info");
     try {
       const res = await api.getCustomer(account);
+      if (requestSeq !== state.customerRequestSeq) return;
       const customer = res.customer || res.item || null;
       if (!customer) throw new Error("لم يتم العثور على بيانات العميل.");
+      const previousAccount = String(state.selectedCustomer?.account || "");
+      const isDifferentCustomer = previousAccount !== String(customer.account || "");
       state.selectedCustomer = customer;
       renderCustomer(customer);
-      prefillMatchFormFromCustomer(customer);
+      prefillMatchFormFromCustomer(customer, isDifferentCustomer);
       showMessage(els.searchMessage, "تم تحميل بيانات العميل. يمكنك إدخال المطابقة الآن.", "success");
       document.getElementById("m_customerBooksBalance").focus();
     } catch (err) {
+      if (requestSeq !== state.customerRequestSeq) return;
       handleApiError(err, els.searchMessage, "تعذر تحميل بيانات العميل.");
     }
   }
@@ -313,16 +365,47 @@
     }
   }
 
-  function prefillMatchFormFromCustomer(customer) {
-    // Keep entered values except fields that should follow selected customer.
+  function prefillMatchFormFromCustomer(customer, resetEntryFields = false) {
+    if (resetEntryFields) {
+      // Never carry one customer's balances/notes into another customer's
+      // match record.
+      clearMatchEntryFields();
+    }
     els.m_performedBy.value = state.session?.user?.displayName || state.session?.user?.username || "";
     els.m_systemBalance.value = toNumberInputValue(customer.balance);
-    // Do not overwrite manual entry fields except system balance default.
+    els.m_systemBalanceEditReason.value = "";
+    els.m_matchDate.value = toLocalDateTimeInputValue(new Date());
+    state.matchDateManuallyEdited = false;
+    state.pendingSaveRequestId = "";
     updateCalculatedFields();
+  }
+
+  function clearMatchEntryFields() {
+    [
+      els.m_currentAddress,
+      els.m_correctAddress,
+      els.m_systemBalanceEditReason,
+      els.m_customerBooksBalance,
+      els.m_guaranteeDescription,
+      els.m_lastInvoiceValue,
+      els.m_lastInvoiceDate,
+      els.m_whatsappNumbers,
+      els.m_withdrawalsValue,
+      els.m_collectionsValue,
+      els.m_receivedReceiptFromRep,
+      els.m_receivedSystemInvoiceFromRep,
+      els.m_customerNotes,
+      els.m_customerIssues,
+      els.m_matchNotes,
+    ].forEach((el) => {
+      if (el) el.value = "";
+    });
   }
 
   function resetMatchForm(clearCustomer = false) {
     els.matchForm.reset();
+    state.pendingSaveRequestId = "";
+    state.matchDateManuallyEdited = false;
     els.m_performedBy.value = state.session?.user?.displayName || state.session?.user?.username || "";
     els.m_matchDate.value = toLocalDateTimeInputValue(new Date());
     if (clearCustomer) {
@@ -366,20 +449,34 @@
       return;
     }
 
-    const payload = buildMatchPayload();
+    if (!state.pendingSaveRequestId) {
+      state.pendingSaveRequestId = generateRequestId();
+    }
+    const payload = buildMatchPayload(state.pendingSaveRequestId);
     setBusy(els.saveMatchBtn, true, "جارٍ الحفظ...");
     try {
       const res = await api.saveMatch(payload);
       const savedId = res.matchId || res.id || "";
       showMessage(
         els.saveMessage,
-        `تم حفظ المطابقة بنجاح${savedId ? ` (رقم السجل: ${escapeHtml(String(savedId))})` : ""}. تم إنشاء سجل جديد.`,
+        res.duplicate
+          ? `هذه المطابقة كانت محفوظة بالفعل${savedId ? ` (رقم السجل: ${savedId})` : ""}، ولم يتم إنشاء سجل مكرر.`
+          : `تم حفظ المطابقة بنجاح${savedId ? ` (رقم السجل: ${savedId})` : ""}. تم إنشاء سجل جديد.`,
         "success"
       );
+      state.pendingSaveRequestId = "";
       // Keep selected customer and system balance; clear match-entry fields for next visit.
       softResetAfterSave();
     } catch (err) {
-      handleApiError(err, els.saveMessage, "تعذر حفظ المطابقة.");
+      if (err?.code === "TIMEOUT") {
+        showMessage(
+          els.saveMessage,
+          "انتهت مهلة الاتصال أثناء الحفظ. لا تغيّر البيانات واضغط حفظ مرة أخرى؛ سيمنع النظام إنشاء سجل مكرر لنفس الطلب.",
+          "warn"
+        );
+      } else {
+        handleApiError(err, els.saveMessage, "تعذر حفظ المطابقة.");
+      }
     } finally {
       setBusy(els.saveMatchBtn, false, "حفظ المطابقة");
     }
@@ -396,19 +493,71 @@
     if (booksBalance === null) return { ok: false, message: "رصيد الشركة لدى دفاتر العميل مطلوب ويجب أن تكون رقمًا." };
     if (!notes) return { ok: false, message: "ملاحظات المطابقة مطلوبة." };
 
+    const originalBalance = parseNum(state.selectedCustomer?.balance);
+    const balanceWasEdited = originalBalance === null || Math.abs(systemBalance - originalBalance) > 0.005;
+    if (balanceWasEdited && !els.m_systemBalanceEditReason.value.trim()) {
+      return {
+        ok: false,
+        message: originalBalance === null
+          ? "قيمة مديونية النظام غير متاحة كرقم في الشيت؛ اكتب سبب إدخالها يدويًا."
+          : "غيّرت مديونية النظام عن قيمة الشيت؛ اكتب سبب التعديل قبل الحفظ.",
+      };
+    }
+
+    const optionalNonNegative = [
+      [els.m_lastInvoiceValue, "قيمة آخر فاتورة"],
+      [els.m_withdrawalsValue, "قيمة مسحوبات العميل"],
+      [els.m_collectionsValue, "قيمة متحصلات العميل"],
+    ];
+    for (const [el, label] of optionalNonNegative) {
+      if (!el.value.trim()) continue;
+      const value = parseNum(el.value);
+      if (value === null) return { ok: false, message: `${label} يجب أن تكون رقمًا.` };
+      if (value < 0) return { ok: false, message: `${label} لا يمكن أن تكون سالبة.` };
+    }
+
+    if (els.m_lastInvoiceDate.value) {
+      const invoiceDate = new Date(`${els.m_lastInvoiceDate.value}T00:00:00`);
+      if (Number.isNaN(invoiceDate.getTime())) {
+        return { ok: false, message: "تاريخ آخر فاتورة غير صالح." };
+      }
+      const today = new Date();
+      today.setHours(23, 59, 59, 999);
+      if (invoiceDate > today) {
+        return { ok: false, message: "تاريخ آخر فاتورة لا يمكن أن يكون في المستقبل." };
+      }
+    }
+
+    if (state.matchDateManuallyEdited && els.m_matchDate.value) {
+      const matchDate = new Date(els.m_matchDate.value);
+      if (Number.isNaN(matchDate.getTime())) {
+        return { ok: false, message: "تاريخ/وقت المطابقة غير صالح." };
+      }
+      if (matchDate.getTime() > Date.now() + 5 * 60 * 1000) {
+        return { ok: false, message: "تاريخ/وقت المطابقة لا يمكن أن يكون في المستقبل." };
+      }
+    }
+
     return { ok: true };
   }
 
-  function buildMatchPayload() {
+  function buildMatchPayload(clientRequestId) {
     const c = state.selectedCustomer || {};
     const systemBalance = parseNum(els.m_systemBalance.value);
     const booksBalance = parseNum(els.m_customerBooksBalance.value);
     const diff = roundTo(systemBalance - booksBalance, 2);
     const matchStatus = (diff > -1 && diff < 1) ? "مطابق" : "غير مطابق";
 
+    const matchDate = state.matchDateManuallyEdited && els.m_matchDate.value
+      ? new Date(els.m_matchDate.value)
+      : new Date();
+
     return {
+      clientRequestId,
       performedBy: els.m_performedBy.value.trim(),
-      matchDate: els.m_matchDate.value || "",
+      // Send an absolute timestamp so the server does not have to guess
+      // which timezone a datetime-local value was entered in.
+      matchDate: matchDate.toISOString(),
       account: c.account || "",
       customerSnapshot: {
         account: c.account || "",
@@ -431,6 +580,7 @@
       currentAddress: els.m_currentAddress.value.trim(),
       correctAddress: els.m_correctAddress.value.trim(),
       systemDebtBalance: systemBalance,
+      systemBalanceEditReason: els.m_systemBalanceEditReason.value.trim(),
       customerBooksBalance: booksBalance,
       differenceAmount: diff,
       matchStatus,
@@ -452,21 +602,10 @@
 
   function softResetAfterSave() {
     const keepAccount = state.selectedCustomer;
-    els.m_currentAddress.value = "";
-    els.m_correctAddress.value = "";
-    els.m_customerBooksBalance.value = "";
-    els.m_guaranteeDescription.value = "";
-    els.m_lastInvoiceValue.value = "";
-    els.m_lastInvoiceDate.value = "";
-    els.m_whatsappNumbers.value = "";
-    els.m_withdrawalsValue.value = "";
-    els.m_collectionsValue.value = "";
-    els.m_receivedReceiptFromRep.value = "";
-    els.m_receivedSystemInvoiceFromRep.value = "";
-    els.m_customerNotes.value = "";
-    els.m_customerIssues.value = "";
-    els.m_matchNotes.value = "";
+    clearMatchEntryFields();
     els.m_matchDate.value = toLocalDateTimeInputValue(new Date());
+    state.matchDateManuallyEdited = false;
+    state.pendingSaveRequestId = "";
     if (keepAccount) {
       els.m_systemBalance.value = toNumberInputValue(keepAccount.balance);
     }
@@ -474,7 +613,9 @@
   }
 
   function ensureSession() {
-    if (state.session && state.session.token) return true;
+    if (state.session?.token && !isTokenExpired(state.session.token)) return true;
+    clearSession();
+    state.session = null;
     showMessage(els.loginMessage, "يرجى تسجيل الدخول أولًا.", "warn");
     showLoggedOut();
     return false;
@@ -510,6 +651,36 @@
     el.textContent = "";
   }
 
+  function warnIfNoWarehouseGroups(user) {
+    const groups = user?.warehouseGroups;
+    const hasGroups = Array.isArray(groups) ? groups.filter(Boolean).length > 0 : Boolean(String(groups || "").trim());
+    if (hasGroups) return false;
+    showMessage(
+      els.searchMessage,
+      "حسابك مسجل الدخول، لكن لا توجد Warehouse Groups مربوطة به. اطلب من المسؤول إضافة warehouse_groups لحسابك في تبويب Users.",
+      "warn"
+    );
+    return true;
+  }
+
+  function isTokenExpired(token) {
+    try {
+      const payloadPart = String(token || "").split(".")[0];
+      if (!payloadPart) return true;
+      const base64 = payloadPart.replace(/-/g, "+").replace(/_/g, "/");
+      const padded = base64 + "=".repeat((4 - (base64.length % 4)) % 4);
+      const payload = JSON.parse(atob(padded));
+      return !payload.exp || Number(payload.exp) * 1000 <= Date.now();
+    } catch {
+      return true;
+    }
+  }
+
+  function generateRequestId() {
+    if (window.crypto?.randomUUID) return window.crypto.randomUUID();
+    return `req-${Date.now()}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`;
+  }
+
   function formatWarehouseGroups(groups) {
     if (Array.isArray(groups)) return groups.filter(Boolean).join(", ") || "-";
     if (typeof groups === "string" && groups.trim()) return groups;
@@ -524,17 +695,39 @@
 
   function formatNumber(v) {
     if (v === null || v === undefined || v === "") return "-";
-    const n = Number(v);
-    if (Number.isNaN(n)) return String(v);
+    const n = parseNum(v);
+    if (n === null) return String(v);
     return n.toLocaleString("en-US", { maximumFractionDigits: 2 });
   }
 
   function parseNum(v) {
     if (v === null || v === undefined) return null;
-    const s = String(v).trim();
+    if (typeof v === "number") return Number.isFinite(v) ? v : null;
+
+    let s = String(v).trim();
     if (!s) return null;
+
+    // Accept Arabic-Indic digits, thousands separators, accounting-style
+    // negatives such as (1,234.50), and a trailing minus sign.
+    s = s
+      .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+      .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)))
+      .replace(/[٬,\s_]/g, "")
+      .replace(/٫/g, ".")
+      .replace(/−/g, "-");
+
+    let sign = 1;
+    if (/^\(.*\)$/.test(s)) {
+      sign = -1;
+      s = s.slice(1, -1);
+    }
+    if (s.endsWith("-")) {
+      sign *= -1;
+      s = s.slice(0, -1);
+    }
+
     const n = Number(s);
-    return Number.isFinite(n) ? n : null;
+    return Number.isFinite(n) ? sign * n : null;
   }
 
   function toNullableNumber(v) {
@@ -543,9 +736,8 @@
   }
 
   function toNumberInputValue(v) {
-    if (v === null || v === undefined || v === "") return "";
-    const n = Number(v);
-    return Number.isFinite(n) ? String(n) : "";
+    const n = parseNum(v);
+    return n === null ? "" : String(n);
   }
 
   function roundTo(num, decimals) {

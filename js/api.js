@@ -10,6 +10,7 @@ const API_BASE_URL = "https://script.google.com/macros/s/AKfycbyE6ysKqcmNEwn4Zvk
 const APP_CONFIG = {
   STORAGE_KEY: "csmatching_session_v1",
   MATCH_TOLERANCE_RULE: "-1 < الفرق < 1",
+  REQUEST_TIMEOUT_MS: 45000,
   CUSTOMERS_SHEET_NAME: "قاعده عملاء الشركه",
 };
 
@@ -47,33 +48,33 @@ async function parseApiResponse(response) {
     throw new Error("استجابة غير صالحة من الخادم. تأكد من نشر Apps Script بشكل صحيح.");
   }
   if (!response.ok || data.ok === false) {
-    const message = data?.message || data?.error || `حدث خطأ (${response.status})`;
+    // Apps Script Web Apps usually return HTTP 200 even for application
+    // errors, so the JSON statusCode is the authoritative status here.
+    const status = Number(data?.statusCode) || response.status;
+    const message = data?.message || data?.error || `حدث خطأ (${status})`;
     const error = new Error(message);
-    error.status = response.status;
+    error.status = status;
     error.payload = data;
     throw error;
   }
   return data;
 }
 
-async function apiGet(action, params = {}) {
-  if (!isApiConfigured()) {
-    throw new Error("لم يتم ضبط رابط API بعد. راجع ملف js/api.js");
-  }
-  const url = new URL(API_BASE_URL);
-  url.searchParams.set("action", action);
-  Object.entries(params).forEach(([key, value]) => {
-    if (value !== undefined && value !== null && value !== "") {
-      url.searchParams.set(key, String(value));
+async function fetchWithTimeout(url, options = {}) {
+  const controller = new AbortController();
+  const timeoutId = setTimeout(() => controller.abort(), APP_CONFIG.REQUEST_TIMEOUT_MS);
+  try {
+    return await fetch(url, { ...options, signal: controller.signal });
+  } catch (err) {
+    if (err?.name === "AbortError") {
+      const timeoutError = new Error("انتهت مهلة الاتصال بالخادم. تحقق من الاتصال ثم حاول مرة أخرى.");
+      timeoutError.code = "TIMEOUT";
+      throw timeoutError;
     }
-  });
-  const token = getAuthToken();
-  if (token) url.searchParams.set("token", token);
-
-  const response = await fetch(url.toString(), {
-    method: "GET",
-  });
-  return parseApiResponse(response);
+    throw err;
+  } finally {
+    clearTimeout(timeoutId);
+  }
 }
 
 async function apiPost(action, payload = {}) {
@@ -88,7 +89,9 @@ async function apiPost(action, payload = {}) {
   });
 
   // Use text/plain to avoid CORS preflight issues with Apps Script Web Apps.
-  const response = await fetch(API_BASE_URL, {
+  // Authenticated reads also use POST so the session token and search terms
+  // are not exposed in URL query strings.
+  const response = await fetchWithTimeout(API_BASE_URL, {
     method: "POST",
     headers: {
       "Content-Type": "text/plain;charset=utf-8",
@@ -103,13 +106,16 @@ const api = {
     return apiPost("login", { username, password });
   },
   me() {
-    return apiGet("me");
+    return apiPost("me");
+  },
+  logout() {
+    return apiPost("logout");
   },
   searchCustomers(query) {
-    return apiGet("searchCustomers", { q: query });
+    return apiPost("searchCustomers", { q: query });
   },
   getCustomer(account) {
-    return apiGet("getCustomer", { account });
+    return apiPost("getCustomer", { account });
   },
   saveMatch(match) {
     return apiPost("saveMatch", { match });
