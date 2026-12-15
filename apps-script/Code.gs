@@ -169,6 +169,9 @@ function handleRequest_(method, e) {
       case "customerWorklist":
         result = customerWorklist_(req, user);
         break;
+      case "customerMovements":
+        result = customerMovements_(req, user);
+        break;
       case "adminListAuditLog":
         requireAdminUser_(user);
         result = adminListAuditLog_(req);
@@ -1439,7 +1442,9 @@ function customerWorklist_(req, user) {
     companyChain: normalizeString_(req.companyChain).toLowerCase(),
     paymentSchedule: normalizeString_(req.paymentSchedule).toLowerCase(),
     minBalance: Math.max(Number(req.minBalance) || 0, 0),
+    noPaymentDays: Math.max(Number(req.noPaymentDays) || 0, 0),
   };
+  const movementSummary = movementSummaryMap_();
 
   const matchSheet = getAppSheet_(CONFIG.MATCH_LOG_SHEET_NAME);
   ensureSheetHeaders_(matchSheet, MATCH_LOG_HEADERS);
@@ -1541,6 +1546,15 @@ function customerWorklist_(req, user) {
     const unmatched = Boolean(latest && latest.status === "غير مطابق");
     const highBalance = absBalance >= 10000;
     if (filters.minBalance && absBalance < filters.minBalance) continue;
+    const movement = movementSummary[account.toLowerCase()] || null;
+    const lastPaymentTime = movement && movement.lastPaymentAt
+      ? new Date(movement.lastPaymentAt).getTime() : 0;
+    const daysSincePayment = lastPaymentTime
+      ? Math.floor((now - lastPaymentTime) / 86400000) : null;
+    if (filters.noPaymentDays &&
+        (daysSincePayment === null || daysSincePayment < filters.noPaymentDays)) {
+      continue;
+    }
 
     summary.total += 1;
     if (neverMatched) summary.neverMatched += 1;
@@ -1555,7 +1569,10 @@ function customerWorklist_(req, user) {
     if (type === "all" && !neverMatched && !overdue && !unmatched && !highBalance) continue;
 
     const priority = roundTo_((neverMatched ? 100 : 0) + (unmatched ? 80 : 0) +
-      Math.min(daysSince || 0, 180) + Math.min(absBalance / 1000, 50), 1);
+      Math.min(daysSince || 0, 180) + Math.min(absBalance / 1000, 50) +
+      (daysSincePayment !== null && daysSincePayment >= 90 ? 60 :
+        daysSincePayment !== null && daysSincePayment >= 60 ? 35 : 0) +
+      (movement && movement.chequeReturns ? 40 : 0), 1);
     candidateTotal += 1;
 
     // Keep only the highest-priority page window instead of building and
@@ -1575,6 +1592,12 @@ function customerWorklist_(req, user) {
     if (unmatched) reasons.push("آخر مطابقة غير مطابقة");
     if (overdue) reasons.push("متأخر منذ " + daysSince + " يوم");
     if (highBalance) reasons.push("مديونية مرتفعة");
+    if (daysSincePayment !== null && daysSincePayment >= 60) {
+      reasons.push("بدون دفع منذ " + daysSincePayment + " يوم");
+    }
+    if (movement && movement.chequeReturns) {
+      reasons.push("شيكات مرتدة: " + movement.chequeReturns);
+    }
     const candidate = {
       account: account,
       name: normalizeString_(custCol(CUSTOMER_COLUMNS.name, i)),
@@ -1590,6 +1613,9 @@ function customerWorklist_(req, user) {
       lastMatchAt: latest && latest.time ? new Date(latest.time).toISOString() : "",
       lastMatchStatus: latest ? latest.status : "",
       lastDifferenceAmount: latest ? latest.differenceAmount : "",
+      lastPaymentAt: movement ? movement.lastPaymentAt : "",
+      daysSincePayment: daysSincePayment,
+      chequeReturns: movement ? movement.chequeReturns : 0,
       daysSinceLastMatch: daysSince,
       reasons: reasons,
       priority: priority,
@@ -1618,6 +1644,179 @@ function customerWorklist_(req, user) {
       paymentSchedules: Array.from(filterOptionSets.paymentSchedules).sort(),
     },
   };
+}
+
+
+// --- Customer movements (حركات العملاء) ---
+const MOVEMENT_SUMMARY_HEADERS = [
+  "account_code", "last_payment_at", "last_payment_amount", "payment_count",
+  "last_sale_at", "last_sale_amount", "sale_count", "cheque_returns",
+  "last_movement_at", "updated_at",
+];
+const MOVEMENT_SUMMARY_MAX_AGE_MS = 6 * 60 * 60 * 1000;
+
+function getMovementsSheet_() {
+  const sheetName = getScriptProperty_("MOVEMENTS_SHEET_NAME") || "حركات العملاء";
+  const spreadsheetId = getScriptProperty_(CONFIG.CUSTOMERS_SPREADSHEET_ID_PROPERTY);
+  if (!spreadsheetId) {
+    throw httpError_("CUSTOMERS_SPREADSHEET_ID غير مضبوط في Script Properties.", 500);
+  }
+  const sheet = SpreadsheetApp.openById(spreadsheetId).getSheetByName(sheetName);
+  if (!sheet) throw httpError_("تبويب حركات العملاء غير موجود.", 500);
+  return sheet;
+}
+
+function movementSummaryMap_() {
+  const sheet = getOrCreateSheet_("Movement_Summary");
+  ensureSheetHeaders_(sheet, MOVEMENT_SUMMARY_HEADERS);
+  const lastUpdated = Number(getScriptProperty_("MOVEMENT_SUMMARY_UPDATED_AT") || 0);
+  const stale = !lastUpdated || Date.now() - lastUpdated > MOVEMENT_SUMMARY_MAX_AGE_MS;
+  if (stale || sheet.getLastRow() < 2) {
+    try {
+      rebuildMovementSummary_(sheet);
+    } catch (err) {
+      // Movements are an enhancement; never block the main workflow.
+      if (sheet.getLastRow() < 2) return {};
+    }
+  }
+  const data = readSheetColumnArrays_(sheet, MOVEMENT_SUMMARY_HEADERS);
+  const col = (name, i) => data.columns[normalizeHeader_(name)]
+    ? data.columns[normalizeHeader_(name)][i][0] : "";
+  const map = {};
+  for (let i = 0; i < data.rowCount; i++) {
+    const account = normalizeIdentifier_(col("account_code", i)).toLowerCase();
+    if (!account) continue;
+    map[account] = {
+      lastPaymentAt: dateToIso_(col("last_payment_at", i)),
+      lastPaymentAmount: toNumberOrString_(col("last_payment_amount", i)),
+      paymentCount: Number(col("payment_count", i)) || 0,
+      lastSaleAt: dateToIso_(col("last_sale_at", i)),
+      lastSaleAmount: toNumberOrString_(col("last_sale_amount", i)),
+      saleCount: Number(col("sale_count", i)) || 0,
+      chequeReturns: Number(col("cheque_returns", i)) || 0,
+      lastMovementAt: dateToIso_(col("last_movement_at", i)),
+    };
+  }
+  return map;
+}
+
+function rebuildMovementSummary_(summarySheet) {
+  const sheet = getMovementsSheet_();
+  const data = readSheetColumnArrays_(sheet, [
+    "Account", "Transaction type", "Date", "Amount", "Mvoucher", "Description",
+  ]);
+  const col = (name, i) => data.columns[normalizeHeader_(name)]
+    ? data.columns[normalizeHeader_(name)][i][0] : "";
+  const byAccount = {};
+  for (let i = 0; i < data.rowCount; i++) {
+    const account = normalizeIdentifier_(col("Account", i));
+    if (!account) continue;
+    const key = account.toLowerCase();
+    const type = normalizeString_(col("Transaction type", i));
+    const rawDate = col("Date", i);
+    const when = rawDate instanceof Date ? rawDate : new Date(rawDate);
+    const time = isValidDate_(when) ? when.getTime() : 0;
+    const amount = toNumberOrString_(col("Amount", i));
+    const entry = byAccount[key] || (byAccount[key] = {
+      account: account, lastPaymentAt: 0, lastPaymentAmount: "", paymentCount: 0,
+      lastSaleAt: 0, lastSaleAmount: "", saleCount: 0, chequeReturns: 0,
+      lastMovementAt: 0,
+    });
+    if (time > entry.lastMovementAt) entry.lastMovementAt = time;
+    if (type === "Payment") {
+      entry.paymentCount += 1;
+      if (time >= entry.lastPaymentAt) {
+        entry.lastPaymentAt = time;
+        entry.lastPaymentAmount = amount;
+      }
+    } else if (type === "Sales order") {
+      entry.saleCount += 1;
+      if (time >= entry.lastSaleAt) {
+        entry.lastSaleAt = time;
+        entry.lastSaleAmount = amount;
+      }
+    }
+    const mvoucher = normalizeString_(col("Mvoucher", i)).toUpperCase();
+    const description = normalizeString_(col("Description", i));
+    if (mvoucher === "CHEC" || description.indexOf("رد") !== -1 &&
+        description.indexOf("شيك") !== -1) {
+      entry.chequeReturns += 1;
+    }
+  }
+  const now = new Date();
+  const rows = Object.keys(byAccount).map((key) => {
+    const e = byAccount[key];
+    return [
+      e.account,
+      e.lastPaymentAt ? new Date(e.lastPaymentAt) : "",
+      e.lastPaymentAmount, e.paymentCount,
+      e.lastSaleAt ? new Date(e.lastSaleAt) : "",
+      e.lastSaleAmount, e.saleCount, e.chequeReturns,
+      e.lastMovementAt ? new Date(e.lastMovementAt) : "",
+      now,
+    ];
+  });
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const lastRow = summarySheet.getLastRow();
+    if (lastRow > 1) {
+      summarySheet.getRange(2, 1, lastRow - 1, MOVEMENT_SUMMARY_HEADERS.length)
+        .clearContent();
+    }
+    if (rows.length) {
+      summarySheet.getRange(2, 1, rows.length, MOVEMENT_SUMMARY_HEADERS.length)
+        .setValues(rows);
+    }
+    PropertiesService.getScriptProperties()
+      .setProperty("MOVEMENT_SUMMARY_UPDATED_AT", String(Date.now()));
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function customerMovements_(req, user) {
+  const account = normalizeIdentifier_(req.account);
+  if (!account) throw httpError_("كود العميل مطلوب.", 400);
+  findAllowedCustomer_(account, user);
+  const limit = Math.min(Math.max(Number(req.limit) || 50, 1), 200);
+  const sheet = getMovementsSheet_();
+  const lastRow = sheet.getLastRow();
+  const lastColumn = sheet.getLastColumn();
+  const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0]
+    .map((h) => normalizeHeader_(h));
+  const accountCol = findHeaderIndex_(headers, "Account");
+  const items = [];
+  if (lastRow > 1 && accountCol !== -1) {
+    const accounts = sheet.getRange(2, accountCol + 1, lastRow - 1, 1).getValues();
+    const rowNumbers = [];
+    for (let i = 0; i < accounts.length; i++) {
+      if (normalizeIdentifier_(accounts[i][0]).toLowerCase() ===
+          account.toLowerCase()) {
+        rowNumbers.push(i + 2);
+      }
+    }
+    const selected = rowNumbers.slice(-limit).reverse();
+    const field = (row, header) => {
+      const index = findHeaderIndex_(headers, header);
+      return index === -1 ? "" : row[index];
+    };
+    selected.forEach((rowNumber) => {
+      const row = sheet.getRange(rowNumber, 1, 1, lastColumn).getValues()[0];
+      items.push({
+        date: dateToIso_(field(row, "Date")),
+        type: normalizeString_(field(row, "Transaction type")),
+        voucher: normalizeIdentifier_(field(row, "voucher")),
+        invoice: normalizeIdentifier_(field(row, "Invoice")),
+        description: normalizeString_(field(row, "Description")),
+        amount: toNumberOrString_(field(row, "Amount")),
+        mvoucher: normalizeString_(field(row, "Mvoucher")),
+        workerName: normalizeString_(field(row, "المندوب")),
+      });
+    });
+  }
+  const summary = movementSummaryMap_()[account.toLowerCase()] || null;
+  return { ok: true, account: account, summary: summary, items: items };
 }
 
 function appendAuditLog_(actor, action, targetType, targetId, details) {

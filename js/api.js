@@ -126,6 +126,9 @@ const api = {
   customerWorklist(filters = {}) {
     return apiPost("customerWorklist", filters);
   },
+  customerMovements(account, limit = 50) {
+    return apiPost("customerMovements", { account, limit });
+  },
   listMatches(filters = {}) {
     return apiPost("listMatches", filters);
   },

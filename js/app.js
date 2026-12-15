@@ -184,6 +184,9 @@
     els.worklistCompanyChain = document.getElementById("worklistCompanyChain");
     els.worklistPaymentSchedule = document.getElementById("worklistPaymentSchedule");
     els.worklistMinBalance = document.getElementById("worklistMinBalance");
+    els.worklistNoPaymentDays = document.getElementById("worklistNoPaymentDays");
+    els.movementSummary = document.getElementById("movementSummary");
+    els.movementList = document.getElementById("movementList");
     els.worklistMessage = document.getElementById("worklistMessage");
     els.worklistList = document.getElementById("worklistList");
     els.worklistPrevBtn = document.getElementById("worklistPrevBtn");
@@ -1027,6 +1030,7 @@
         companyChain: els.worklistCompanyChain.value,
         paymentSchedule: els.worklistPaymentSchedule.value,
         minBalance: Number(els.worklistMinBalance.value) || 0,
+        noPaymentDays: Number(els.worklistNoPaymentDays.value) || 0,
         type: els.worklistType.value,
         overdueDays: Number(els.worklistOverdueDays.value) || 30,
         limit: state.worklistLimit,
@@ -1117,6 +1121,8 @@
                 ${item.segment ? `<span>المحافظة: ${escapeHtml(item.segment)}</span>` : ""}
                 ${item.workerName ? `<span>الموظف: ${escapeHtml(item.workerName)}</span>` : ""}
                 ${item.accountStatus ? `<span>حالة الحساب: ${escapeHtml(item.accountStatus)}</span>` : ""}
+                ${item.daysSincePayment !== null && item.daysSincePayment !== undefined ? `<span>آخر دفع منذ ${escapeHtml(item.daysSincePayment)} يوم</span>` : ""}
+                ${item.chequeReturns ? `<span class="cheque-alert">شيكات مرتدة: ${escapeHtml(item.chequeReturns)}</span>` : ""}
               </div>
               <div class="reason-list">
                 ${(item.reasons || []).map((reason) => `<span>${escapeHtml(reason)}</span>`).join("")}
@@ -1439,6 +1445,50 @@
     }
   }
 
+  async function loadCustomerMovements(account) {
+    els.movementSummary.innerHTML = "";
+    els.movementList.innerHTML = '<div class="empty-state">جارٍ تحميل حركات العميل...</div>';
+    try {
+      const res = await api.customerMovements(account, 50);
+      if (state.selectedCustomer?.account !== account) return;
+      const sum = res.summary || {};
+      const days = sum.lastPaymentAt
+        ? Math.floor((Date.now() - new Date(sum.lastPaymentAt).getTime()) / 86400000)
+        : null;
+      els.movementSummary.innerHTML = `
+        <span>آخر دفعة: ${escapeHtml(sum.lastPaymentAt ? formatDateTime(sum.lastPaymentAt) : "-")}
+          ${sum.lastPaymentAmount !== "" && sum.lastPaymentAmount !== undefined ? `(${escapeHtml(formatNumber(sum.lastPaymentAmount))})` : ""}
+          ${days !== null ? `· منذ ${days} يوم` : ""}</span>
+        <span>آخر شراء: ${escapeHtml(sum.lastSaleAt ? formatDateTime(sum.lastSaleAt) : "-")}</span>
+        <span>عدد الدفعات: ${escapeHtml(sum.paymentCount ?? 0)}</span>
+        ${sum.chequeReturns ? `<span class="cheque-alert">تنبيه: شيكات مرتدة ${escapeHtml(sum.chequeReturns)}</span>` : ""}`;
+      const items = Array.isArray(res.items) ? res.items : [];
+      const typeLabel = (t) => t === "Payment" ? "دفعة"
+        : t === "Sales order" ? "مبيعات"
+        : t === "General journal" ? "قيد عام" : t || "-";
+      els.movementList.innerHTML = items.length ? items.map((item) => `
+        <div class="movement-row">
+          <span>${escapeHtml(item.date ? formatDateTime(item.date) : "-")}</span>
+          <strong>${escapeHtml(typeLabel(item.type))}</strong>
+          <span>${escapeHtml(formatNumber(item.amount))}</span>
+          <span>${escapeHtml(item.voucher || item.invoice || "")}</span>
+          <span>${escapeHtml(item.description && item.description !== "0" ? item.description : "")}</span>
+        </div>`).join("")
+        : '<div class="empty-state">لا توجد حركات مسجلة لهذا العميل.</div>';
+    } catch (err) {
+      els.movementList.innerHTML =
+        '<div class="empty-state">تعذر تحميل حركات العميل حاليًا.</div>';
+    }
+  }
+
+  function formatDateTime(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value || "-");
+    return date.toLocaleDateString("ar-EG", {
+      year: "numeric", month: "short", day: "numeric",
+    });
+  }
+
   function renderCustomer(customer) {
     const c = customer || {};
     els.c_account.textContent = displayValue(c.account);
@@ -1451,6 +1501,7 @@
     els.c_worker.textContent = displayValue(c.worker);
     els.c_customerGroup.textContent = displayValue(c.customerGroup);
     els.c_segment.textContent = displayValue(c.segment);
+    if (c.account) loadCustomerMovements(c.account);
     els.c_companyChain.textContent = displayValue(c.companyChain);
     els.c_paymentSchedule.textContent = displayValue(c.paymentSchedule);
     els.c_balance.textContent = formatNumber(c.balance);

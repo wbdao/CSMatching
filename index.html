@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261215-17" />
+  <link rel="stylesheet" href="css/styles.css?v=20261215-18" />
 </head>
 <body>
   <div class="app-shell">
@@ -265,6 +265,11 @@
               <div class="info-item"><span class="label">Eligible credit limit · قيمة الضمان</span><div id="c_eligibleCreditLimit" class="value">-</div></div>
               <div class="info-item"><span class="label">ID number</span><div id="c_idNumber" class="value">-</div></div>
             </div>
+            <div class="movements-panel">
+              <h3>حركات العميل</h3>
+              <div id="movementSummary" class="movement-summary"></div>
+              <div id="movementList" class="movement-list"></div>
+            </div>
             <div class="view-footer-actions">
               <button class="btn btn-secondary" type="button" data-go-view="search">بحث عن عميل آخر</button>
               <a id="whatsappCustomerBtn" class="btn btn-secondary hidden" href="#" target="_blank" rel="noopener">مراسلة واتساب</a>
@@ -484,6 +489,15 @@
               <label class="field">
                 <span>الحد الأدنى للمديونية</span>
                 <input id="worklistMinBalance" type="number" min="0" step="any" placeholder="مثال: 10000" />
+              </label>
+              <label class="field">
+                <span>بدون دفع منذ</span>
+                <select id="worklistNoPaymentDays">
+                  <option value="0">الكل</option>
+                  <option value="30">أكثر من 30 يوم</option>
+                  <option value="60">أكثر من 60 يوم</option>
+                  <option value="90">أكثر من 90 يوم</option>
+                </select>
               </label>
               <label class="field">
                 <span>نوع الأولوية</span>
@@ -727,7 +741,7 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261215-17"></script>
-  <script src="js/app.js?v=20261215-17"></script>
+  <script src="js/api.js?v=20261215-18"></script>
+  <script src="js/app.js?v=20261215-18"></script>
 </body>
 </html>
