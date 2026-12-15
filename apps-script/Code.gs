@@ -1781,48 +1781,34 @@ function customerMovements_(req, user) {
   findAllowedCustomer_(account, user);
   const limit = Math.min(Math.max(Number(req.limit) || 50, 1), 5000);
   const sheet = getMovementsSheet_();
-  const lastRow = sheet.getLastRow();
-  const lastColumn = sheet.getLastColumn();
-  const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0]
-    .map((h) => normalizeHeader_(h));
-  const accountCol = findHeaderIndex_(headers, "Account");
+  // Read only the needed columns in batch; never one getRange per row.
+  const data = readSheetColumnArrays_(sheet, [
+    "Account", "Date", "Transaction type", "voucher", "Invoice",
+    "Description", "Amount", "Mvoucher", "المندوب",
+  ]);
+  const col = (name, i) => data.columns[normalizeHeader_(name)]
+    ? data.columns[normalizeHeader_(name)][i][0] : "";
   const items = [];
-  if (lastRow > 1 && accountCol !== -1) {
-    const accounts = sheet.getRange(2, accountCol + 1, lastRow - 1, 1).getValues();
-    const rowNumbers = [];
-    for (let i = 0; i < accounts.length; i++) {
-      if (normalizeIdentifier_(accounts[i][0]).toLowerCase() ===
-          account.toLowerCase()) {
-        rowNumbers.push(i + 2);
-      }
-    }
-    const selected = rowNumbers.slice(-limit).reverse();
-    const field = (row, header) => {
-      const index = findHeaderIndex_(headers, header);
-      return index === -1 ? "" : row[index];
-    };
-    selected.forEach((rowNumber) => {
-      const row = sheet.getRange(rowNumber, 1, 1, lastColumn).getValues()[0];
-      items.push({
-        date: dateToIso_(field(row, "Date")),
-        type: normalizeString_(field(row, "Transaction type")),
-        voucher: normalizeIdentifier_(field(row, "voucher")),
-        invoice: normalizeIdentifier_(field(row, "Invoice")),
-        description: normalizeString_(field(row, "Description")),
-        amount: toNumberOrString_(field(row, "Amount")),
-        mvoucher: normalizeString_(field(row, "Mvoucher")),
-        workerName: normalizeString_(field(row, "المندوب")),
-      });
+  for (let i = 0; i < data.rowCount; i++) {
+    if (normalizeIdentifier_(col("Account", i)).toLowerCase() !==
+        account.toLowerCase()) continue;
+    items.push({
+      date: dateToIso_(col("Date", i)),
+      type: normalizeString_(col("Transaction type", i)),
+      voucher: normalizeIdentifier_(col("voucher", i)),
+      invoice: normalizeIdentifier_(col("Invoice", i)),
+      description: normalizeString_(col("Description", i)),
+      amount: toNumberOrString_(col("Amount", i)),
+      mvoucher: normalizeString_(col("Mvoucher", i)),
+      workerName: normalizeString_(col("المندوب", i)),
     });
   }
   const summary = movementSummaryMap_()[account.toLowerCase()] || null;
-  const trialBalance = computeTrialBalance_(sheet, account, req.fromDate, req.toDate);
   return {
-    ok: true, account: account, summary: summary, items: items,
-    trialBalance: trialBalance,
+    ok: true, account: account, summary: summary,
+    items: items.slice(-limit).reverse(),
   };
 }
-
 
 function computeTrialBalance_(sheet, account, fromDateValue, toDateValue) {
   const fromDate = fromDateValue ? new Date(fromDateValue) : null;

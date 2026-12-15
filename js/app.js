@@ -1489,7 +1489,10 @@
       }
       if (toTime !== null && time > toTime) return;
       const code = String(item.mvoucher || "").trim().toUpperCase();
-      const dayKey = item.date ? String(item.date).slice(0, 10) : "";
+      const parsed = item.date ? new Date(item.date) : null;
+      const dayKey = parsed && !Number.isNaN(parsed.getTime())
+        ? `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`
+        : "";
       const day = dayKey ? (daily[dayKey] || (daily[dayKey] = {
         date: dayKey, sales: 0, returns: 0, salesDiscount: 0, discounts: 0,
         transfers: 0, cashCollection: 0, chequeCollection: 0, other: 0,
@@ -1772,6 +1775,7 @@
     setBusy(els.saveMatchBtn, true, "جارٍ الحفظ...");
     try {
       const res = await api.saveMatch(payload);
+      clearAppCache();
       const savedId = res.matchId || res.id || "";
       showMessage(
         els.saveMessage,
