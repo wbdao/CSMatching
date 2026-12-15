@@ -223,7 +223,10 @@
     els.loginForm.addEventListener("submit", onLoginSubmit);
     els.logoutBtn.addEventListener("click", logout);
     els.trialApplyBtn.addEventListener("click", () => {
-      if (state.selectedCustomer?.account) {
+      if (Array.isArray(state.customerMovements)) {
+        renderTrialBalance(computeTrialBalanceClient(
+          state.customerMovements, els.trialFromDate.value, els.trialToDate.value));
+      } else if (state.selectedCustomer?.account) {
         loadCustomerMovements(state.selectedCustomer.account);
       }
     });
@@ -1327,8 +1330,10 @@
     setBusy(els.exportMatchesBtn, true, "جارٍ التصدير...");
     try {
       const res = await api.listMatches(historyFiltersPayload(true));
-      renderTrialBalance(res.trialBalance);
       const items = Array.isArray(res.items) ? res.items : [];
+      state.customerMovements = items;
+      renderTrialBalance(computeTrialBalanceClient(
+        items, els.trialFromDate.value, els.trialToDate.value));
       if (!items.length) {
         showMessage(els.historyMessage, "لا توجد بيانات لتصديرها.", "warn");
         return;
@@ -1463,6 +1468,66 @@
     }
   }
 
+  function computeTrialBalanceClient(items, fromDateValue, toDateValue) {
+    const fromTime = fromDateValue ? new Date(fromDateValue).getTime() : null;
+    const toTime = toDateValue
+      ? new Date(toDateValue).getTime() + 86399999 : null;
+    const tb = {
+      opening: 0, sales: 0, returns: 0, salesDiscount: 0,
+      cashCollection: 0, chequeCollection: 0, discounts: 0,
+      transfers: 0, vendors: 0, other: 0, daily: [],
+    };
+    const daily = {};
+    const sorted = [...items].sort((a, b) =>
+      new Date(a.date || 0) - new Date(b.date || 0));
+    sorted.forEach((item) => {
+      const amount = Number(item.amount) || 0;
+      const time = item.date ? new Date(item.date).getTime() : 0;
+      if (fromTime !== null && time < fromTime) {
+        tb.opening += amount;
+        return;
+      }
+      if (toTime !== null && time > toTime) return;
+      const code = String(item.mvoucher || "").trim().toUpperCase();
+      const dayKey = item.date ? String(item.date).slice(0, 10) : "";
+      const day = dayKey ? (daily[dayKey] || (daily[dayKey] = {
+        date: dayKey, sales: 0, returns: 0, salesDiscount: 0, discounts: 0,
+        transfers: 0, cashCollection: 0, chequeCollection: 0, other: 0,
+      })) : null;
+      const add = (field, value) => {
+        tb[field] += value;
+        if (day && field in day) day[field] += value;
+        else if (day) day.other += value;
+      };
+      if (fromTime === null && code === "OB00") tb.opening += amount;
+      else if (code === "CUSI") add("sales", amount);
+      else if (code === "SCNV") add("returns", -amount);
+      else if (code === "FRTV" || code === "FTXV") add("salesDiscount", -amount);
+      else if (code === "CUST") add("cashCollection", -amount);
+      else if (code === "CHEC") add("chequeCollection", -amount);
+      else if (code === "DIS-" || code === "GL-0") add("discounts", -amount);
+      else if (code === "CUTR") add("transfers", amount);
+      else if (code.startsWith("VEND") || code === "VENI") add("vendors", amount);
+      else add("other", amount);
+    });
+    tb.netSales = tb.sales - tb.returns - tb.salesDiscount;
+    tb.netCollections = tb.cashCollection + tb.chequeCollection;
+    tb.closing = tb.opening + tb.netSales - tb.netCollections -
+      tb.discounts + tb.transfers + tb.vendors + tb.other;
+    let running = tb.opening;
+    tb.daily = Object.keys(daily).sort().map((key) => {
+      const d = daily[key];
+      d.opening = running;
+      d.netSales = d.sales - d.returns - d.salesDiscount;
+      d.netCollections = d.cashCollection + d.chequeCollection;
+      running += d.netSales - d.netCollections - d.discounts +
+        d.transfers + d.other;
+      d.closing = running;
+      return d;
+    });
+    return tb;
+  }
+
   function renderTrialBalance(tb) {
     if (!tb) {
       els.trialBalance.innerHTML =
@@ -1537,8 +1602,7 @@
     els.movementSummary.innerHTML = "";
     els.movementList.innerHTML = '<div class="empty-state">جارٍ تحميل حركات العميل...</div>';
     try {
-      const res = await api.customerMovements(
-        account, 50, els.trialFromDate.value, els.trialToDate.value);
+      const res = await api.customerMovements(account, 5000);
       if (state.selectedCustomer?.account !== account) return;
       const sum = res.summary || {};
       const days = sum.lastPaymentAt
@@ -1555,7 +1619,7 @@
       const typeLabel = (t) => t === "Payment" ? "دفعة"
         : t === "Sales order" ? "مبيعات"
         : t === "General journal" ? "قيد عام" : t || "-";
-      els.movementList.innerHTML = items.length ? items.map((item) => `
+      els.movementList.innerHTML = items.length ? items.slice(0, 50).map((item) => `
         <div class="movement-row">
           <span>${escapeHtml(item.date ? formatDateTime(item.date) : "-")}</span>
           <strong>${escapeHtml(typeLabel(item.type))}</strong>

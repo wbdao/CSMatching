@@ -1779,7 +1779,7 @@ function customerMovements_(req, user) {
   const account = normalizeIdentifier_(req.account);
   if (!account) throw httpError_("كود العميل مطلوب.", 400);
   findAllowedCustomer_(account, user);
-  const limit = Math.min(Math.max(Number(req.limit) || 50, 1), 200);
+  const limit = Math.min(Math.max(Number(req.limit) || 50, 1), 5000);
   const sheet = getMovementsSheet_();
   const lastRow = sheet.getLastRow();
   const lastColumn = sheet.getLastColumn();
