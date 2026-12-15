@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261215-15" />
+  <link rel="stylesheet" href="css/styles.css?v=20261215-16" />
 </head>
 <body>
   <div class="app-shell">
@@ -258,8 +258,8 @@
               <div class="info-item"><span class="label">Worker Name</span><div id="c_workerName" class="value">-</div></div>
               <div class="info-item"><span class="label">Worker</span><div id="c_worker" class="value">-</div></div>
               <div class="info-item"><span class="label">Customer group</span><div id="c_customerGroup" class="value">-</div></div>
-              <div class="info-item"><span class="label">Segment</span><div id="c_segment" class="value">-</div></div>
-              <div class="info-item"><span class="label">Company chain</span><div id="c_companyChain" class="value">-</div></div>
+              <div class="info-item"><span class="label">المحافظة</span><div id="c_segment" class="value">-</div></div>
+              <div class="info-item"><span class="label">المركز</span><div id="c_companyChain" class="value">-</div></div>
               <div class="info-item"><span class="label">Payment schedule</span><div id="c_paymentSchedule" class="value">-</div></div>
               <div class="info-item"><span class="label">Credit limit · الحد الائتماني</span><div id="c_creditLimit" class="value">-</div></div>
               <div class="info-item"><span class="label">Eligible credit limit · قيمة الضمان</span><div id="c_eligibleCreditLimit" class="value">-</div></div>
@@ -458,12 +458,16 @@
                 <select id="worklistWarehouseGroup"><option value="">كل المخازن</option></select>
               </label>
               <label class="field">
-                <span>مجموعة العميل</span>
-                <select id="worklistCustomerGroup"><option value="">كل المجموعات</option></select>
+                <span>المحافظة</span>
+                <select id="worklistSegment"><option value="">كل المحافظات</option></select>
               </label>
               <label class="field">
-                <span>الشريحة</span>
-                <select id="worklistSegment"><option value="">كل الشرائح</option></select>
+                <span>المركز</span>
+                <select id="worklistCompanyChain"><option value="">كل المراكز</option></select>
+              </label>
+              <label class="field">
+                <span>مجموعة العميل</span>
+                <select id="worklistCustomerGroup"><option value="">كل المجموعات</option></select>
               </label>
               <label class="field">
                 <span>حالة الحساب</span>
@@ -472,10 +476,6 @@
               <label class="field">
                 <span>الموظف</span>
                 <select id="worklistWorkerName"><option value="">كل الموظفين</option></select>
-              </label>
-              <label class="field">
-                <span>سلسلة الشركة</span>
-                <select id="worklistCompanyChain"><option value="">كل السلاسل</option></select>
               </label>
               <label class="field">
                 <span>جدول السداد</span>
@@ -727,7 +727,7 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261215-15"></script>
-  <script src="js/app.js?v=20261215-15"></script>
+  <script src="js/api.js?v=20261215-16"></script>
+  <script src="js/app.js?v=20261215-16"></script>
 </body>
 </html>
