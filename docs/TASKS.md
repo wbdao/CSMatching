@@ -1,4 +1,4 @@
-﻿# مهام مشروع مطابقة العملاء الميدانية (CSMatching)
+# مهام مشروع مطابقة العملاء الميدانية (CSMatching)
 
 ## 1) ملخص الفكرة
 موقع ويب بسيط جدًا (Mobile-first) يستخدمه **القائم بالمطابقة** ميدانيًا لمطابقة بيانات العميل والمديونية، وتسجيل نتيجة المطابقة والملاحظات.
@@ -27,7 +27,7 @@
 ## 3) مرجع ملفات Google Sheets
 
 ### أ) ملف قاعدة العملاء (موجود - قراءة فقط)
-- رابط الملف: https://docs.google.com/spreadsheets/d/1U5mxsJIKZ_eVMlEgSZQBuBNJUEH7zX4Z/edit?gid=836823289#gid=836823289
+- لا يُحفظ رابط الملف أو معرّفه في المستودع؛ يُضبط المعرّف في Apps Script Properties باسم `CUSTOMERS_SPREADSHEET_ID`.
 - تبويب العملاء المستخدم: `قاعده عملاء الشركه` (مؤكد).
 - الاستخدام: **قراءة فقط** (بحث/جلب بيانات العميل).
 
@@ -87,11 +87,11 @@
 ### تبويب `Users` (في ملف التطبيق الجديد)
 أعمدة مقترحة:
 - `username` (مطلوب، فريد)
-- `password` (مطلوب) — MVP (لاحقًا يفضل hash)
+- `password_hash` (مطلوب للمستخدمين الجدد؛ `password` النصي للتوافق القديم فقط)
 - `display_name` (اسم القائم بالمطابقة الظاهر)
 - `warehouse_groups` (مجموعة واحدة أو عدة مجموعات مفصولة بفاصلة `,` مثال: `WH1,WH2`)
 - `role` (افتراضي: `matcher`, لاحقًا `admin`)
-- `is_active` (TRUE/FALSE)
+- `is_active` (يجب أن يكون `TRUE` صراحة للتفعيل؛ الفارغ أو غير المفهوم يعني غير مفعّل)
 - `last_login_at` (اختياري)
 
 ### قواعد الوصول
@@ -157,15 +157,18 @@
 ### ملف 2: ملف التطبيق (جديد)
 #### تبويب `Users`
 - `username`
-- `password` (MVP) أو `password_hash` لاحقًا
+- `password` (توافق قديم فقط)
+- `password_hash`
 - `display_name`
 - `warehouse_groups` (مثال: `WH1` أو `WH1,WH2`)
 - `is_active`
 - `role`
 - `last_login_at` (اختياري)
+- `token_version` (لإلغاء الجلسات عند تسجيل الخروج)
 
 #### تبويب `Match_Log`
 - `match_id`
+- `client_request_id` (لمنع تكرار الحفظ عند إعادة المحاولة)
 - `created_at`
 - `match_date`
 - `performed_by_username`
@@ -179,7 +182,10 @@
 - `account_status_snapshot`
 - `current_address`
 - `correct_address`
-- `system_debt_balance` (Balance / مديونية النظام)
+- `system_debt_balance` (مديونية النظام المستخدمة في المطابقة)
+- `original_system_balance_snapshot` (قيمة Balance الأصلية من قاعدة العملاء)
+- `system_balance_edited`
+- `system_balance_edit_reason` (مطلوب عند تعديل مديونية النظام)
 - `customer_books_balance`
 - `difference_amount`
 - `match_status`
@@ -209,7 +215,7 @@
 ### المكونات
 - **GitHub Pages:** يستضيف ملفات الموقع (`index.html`, `css/styles.css`, `js/app.js`).
 - **Google Apps Script Web App (مرتبط بملف التطبيق الجديد):**
-  - يقرأ العملاء من **ملف قاعدة العملاء** (قراءة فقط) عبر `CUSTOMERS_SPREADSHEET_ID`
+  - يقرأ العملاء من **ملف قاعدة العملاء** (قراءة فقط) عبر خاصية Script Properties باسم `CUSTOMERS_SPREADSHEET_ID`
   - يقرأ/يكتب المستخدمين والسجلات في **ملف التطبيق** (`Users`, `Match_Log`)
 - **Google Sheets:**
   - ملف قاعدة العملاء: مصدر البيانات
@@ -227,12 +233,12 @@
 1. إنشاء ملف Google Sheet جديد باسم مقترح: `CSMatching_App`.
 2. إنشاء تبويبين فيه: `Users` و `Match_Log` (أو تشغيل `setupSheets()` من Apps Script بعد ربطه بالملف الجديد).
 3. فتح `Extensions > Apps Script` من داخل **ملف التطبيق الجديد** وإنشاء/لصق الكود.
-4. في `apps-script/Code.gs` التأكد من:
-   - `CUSTOMERS_SPREADSHEET_ID` = ID ملف قاعدة العملاء الحالي
-   - `CUSTOMERS_SHEET_NAME` = `قاعده عملاء الشركه`
-   - `APP_SPREADSHEET_ID` يترك فارغًا إذا كان السكربت مربوطًا بملف التطبيق الجديد (Bound Script)
-5. إضافة خصائص Script Properties في مشروع السكربت الجديد:
-   - `ADMIN_PASSWORD`
+4. في Script Properties التأكد من:
+   - `CUSTOMERS_SPREADSHEET_ID` = معرّف ملف قاعدة العملاء الحالي
+   - `CUSTOMERS_SHEET_NAME` = اسم تبويب العملاء إذا اختلف عن الافتراضي `قاعده عملاء الشركه` (اختياري)
+   - `APP_SPREADSHEET_ID` يُضبط فقط إذا كان السكربت مستقلًا، ويُترك غير مضبوط إذا كان مربوطًا بملف التطبيق (Bound Script)
+   - `ADMIN_PASSWORD` = كلمة مرور الأدمن لعمليات الإعداد
+5. عدم وضع معرّفات الشيتات أو كلمات المرور داخل الكود أو المستودع.
 6. نشر Web App من مشروع السكربت الجديد ثم تحديث رابط API في `js/api.js`.
 
 ## 12) معايير القبول (Definition of Done) للنسخة الأولى

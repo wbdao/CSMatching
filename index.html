@@ -138,7 +138,7 @@
             <label class="field">
               <span>تاريخ/وقت المطابقة</span>
               <input id="m_matchDate" type="datetime-local" />
-              <small class="hint">يُترك كما هو ليستخدم وقت الحفظ الحالي، أو عدّله عند الحاجة.</small>
+              <small class="hint">لو لم تعدّله يدويًا، سيُستخدم وقت الحفظ الحالي تلقائيًا.</small>
             </label>
 
             <label class="field">
@@ -153,13 +153,19 @@
 
             <label class="field">
               <span>مديونية العميل بالسيستم (Balance) <span class="req">*</span></span>
-              <input id="m_systemBalance" type="number" step="0.01" inputmode="decimal" placeholder="0.00" required />
+              <input id="m_systemBalance" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required />
               <small class="hint">تُعبأ تلقائيًا من الشيت ويمكن تعديلها إذا لزم.</small>
+            </label>
+
+            <label class="field full-width">
+              <span>سبب تعديل مديونية النظام</span>
+              <input id="m_systemBalanceEditReason" type="text" placeholder="مطلوب فقط إذا غيّرت مديونية النظام عن قيمة الشيت" />
+              <small class="hint">سيتم حفظ قيمة الشيت الأصلية والقيمة المعدّلة وسبب التعديل للمراجعة.</small>
             </label>
 
             <label class="field">
               <span>رصيد الشركة لدى دفاتر العميل <span class="req">*</span></span>
-              <input id="m_customerBooksBalance" type="number" step="0.01" inputmode="decimal" placeholder="0.00" required />
+              <input id="m_customerBooksBalance" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required />
             </label>
 
             <label class="field">
@@ -183,7 +189,7 @@
 
             <label class="field">
               <span>قيمة آخر فاتورة</span>
-              <input id="m_lastInvoiceValue" type="number" step="0.01" inputmode="decimal" placeholder="0.00" />
+              <input id="m_lastInvoiceValue" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
             </label>
 
             <label class="field">
@@ -198,12 +204,12 @@
 
             <label class="field">
               <span>قيمة مسحوبات العميل</span>
-              <input id="m_withdrawalsValue" type="number" step="0.01" inputmode="decimal" placeholder="0.00" />
+              <input id="m_withdrawalsValue" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
             </label>
 
             <label class="field">
               <span>قيمة متحصلات العميل</span>
-              <input id="m_collectionsValue" type="number" step="0.01" inputmode="decimal" placeholder="0.00" />
+              <input id="m_collectionsValue" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
             </label>
 
             <label class="field">

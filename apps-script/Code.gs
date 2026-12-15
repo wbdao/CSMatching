@@ -9,19 +9,24 @@
  */
 
 const CONFIG = {
-  // ملف قاعدة العملاء (الموجود) - قراءة فقط
-  CUSTOMERS_SPREADSHEET_ID: "1U5mxsJIKZ_eVMlEgSZQBuBNJUEH7zX4Z",
-  CUSTOMERS_SHEET_NAME: "قاعده عملاء الشركه",
+  // Spreadsheet IDs are deployment configuration, not source code. Set them
+  // in Project Settings > Script Properties. Keeping them out of the repo
+  // avoids publishing identifiers for sensitive customer/app workbooks.
+  CUSTOMERS_SPREADSHEET_ID_PROPERTY: "CUSTOMERS_SPREADSHEET_ID",
+  CUSTOMERS_SHEET_NAME_PROPERTY: "CUSTOMERS_SHEET_NAME",
+  DEFAULT_CUSTOMERS_SHEET_NAME: "قاعده عملاء الشركه",
 
-  // ملف التطبيق (الجديد) - Users + Match_Log
-  // اتركه فارغًا "" إذا كان مشروع Apps Script مربوطًا (Bound) بملف شيت التطبيق الجديد.
-  APP_SPREADSHEET_ID: "19l96jdsLeRnkmiHnjR-tjMVbbxEQo3TflIGOWaOs7z8",
+  // Leave APP_SPREADSHEET_ID unset when this script is bound to the app
+  // workbook; set it only for a standalone script.
+  APP_SPREADSHEET_ID_PROPERTY: "APP_SPREADSHEET_ID",
   USERS_SHEET_NAME: "Users",
   MATCH_LOG_SHEET_NAME: "Match_Log",
 
   TOKEN_TTL_SECONDS: 60 * 60 * 12, // 12 ساعة
   SEARCH_LIMIT: 25,
   MATCH_TOLERANCE_RULE: "-1 < الفرق < 1",
+  LOGIN_MAX_FAILED_ATTEMPTS: 10,
+  LOGIN_LOCKOUT_SECONDS: 15 * 60,
 };
 
 const CUSTOMER_COLUMNS = {
@@ -43,8 +48,21 @@ const CUSTOMER_COLUMNS = {
   unifiedName: "الاسم الموحد",
 };
 
+const USER_HEADERS = [
+  "username",
+  "password",
+  "password_hash",
+  "display_name",
+  "warehouse_groups",
+  "is_active",
+  "role",
+  "last_login_at",
+  "token_version",
+];
+
 const MATCH_LOG_HEADERS = [
   "match_id",
+  "client_request_id",
   "created_at",
   "match_date",
   "performed_by_username",
@@ -64,6 +82,9 @@ const MATCH_LOG_HEADERS = [
   "current_address",
   "correct_address",
   "system_debt_balance",
+  "original_system_balance_snapshot",
+  "system_balance_edited",
+  "system_balance_edit_reason",
   "customer_books_balance",
   "difference_amount",
   "match_status",
@@ -122,6 +143,9 @@ function handleRequest_(method, e) {
     switch (action) {
       case "me":
         result = { ok: true, user: sanitizeUser_(user) };
+        break;
+      case "logout":
+        result = logout_(user);
         break;
       case "searchCustomers":
         result = searchCustomers_(req, user);
@@ -201,21 +225,28 @@ function login_(req) {
     throw httpError_("اسم المستخدم وكلمة المرور مطلوبان.", 400);
   }
 
+  assertLoginNotLocked_(username);
+
   const usersSheet = getAppSheet_(CONFIG.USERS_SHEET_NAME);
   const users = readSheetObjects_(usersSheet);
-  const matched = users.find((u) => {
-    const uName = normalizeString_(u.username).toLowerCase();
-    const uPass = String(u.password != null && u.password !== "" ? u.password : (u.pin != null ? u.pin : "")).trim();
-    const active = parseBooleanLike_(u.is_active, true);
-    return uName === username && uPass === password && active;
+  const activeMatches = users.filter((u) => {
+    return normalizeString_(u.username).toLowerCase() === username &&
+      parseBooleanLike_(u.is_active, false);
   });
 
-  if (!matched) {
+  if (activeMatches.length > 1) {
+    throw httpError_("يوجد أكثر من مستخدم مفعّل بنفس اسم المستخدم في تبويب Users. راجع إعدادات المستخدمين.", 500);
+  }
+
+  const matched = activeMatches[0];
+  if (!matched || !verifyUserPassword_(matched, username, password)) {
+    recordFailedLogin_(username);
     throw httpError_("بيانات الدخول غير صحيحة أو المستخدم غير مفعل.", 401);
   }
 
+  clearFailedLogins_(username);
   const user = buildUserFromRow_(matched);
-  const token = createSessionToken_(user.username);
+  const token = createSessionToken_(user);
 
   // Optional: update last_login_at
   try {
@@ -231,19 +262,131 @@ function login_(req) {
   };
 }
 
+function verifyUserPassword_(row, username, password) {
+  const storedHash = normalizeString_(row.password_hash);
+  if (storedHash) {
+    const parts = storedHash.split("$");
+    if (parts.length !== 3 || parts[0] !== "hmac-sha256" || !parts[1] || !parts[2]) {
+      return false;
+    }
+    const expected = hashPasswordWithSalt_(username, password, parts[1]);
+    return constantTimeEquals_(expected, storedHash);
+  }
+
+  // Legacy MVP fallback. Prefer password_hash and clear the plaintext
+  // password column once every user has been migrated.
+  const storedPassword = String(
+    row.password != null && row.password !== "" ? row.password : (row.pin != null ? row.pin : "")
+  ).trim();
+  return Boolean(storedPassword) && constantTimeEquals_(storedPassword, password);
+}
+
+function hashPasswordWithSalt_(username, password, salt) {
+  // The HMAC key lives in Script Properties, not in the Users sheet. A copy
+  // of the sheet alone therefore does not enable offline password guessing.
+  // Rotating CSMATCHING_SECRET invalidates both sessions and password
+  // hashes, so treat it as a long-lived deployment secret.
+  const material = "password:v1:" + salt + ":" +
+    normalizeString_(username).toLowerCase() + ":" + String(password || "");
+  const bytes = Utilities.computeHmacSha256Signature(material, getScriptSecret_());
+  const hex = bytes.map((b) => {
+    const value = b < 0 ? b + 256 : b;
+    return ("0" + value.toString(16)).slice(-2);
+  }).join("");
+  return "hmac-sha256$" + salt + "$" + hex;
+}
+
+/**
+ * Manual admin helper: run from the Apps Script editor, then paste the
+ * returned value into the user's password_hash cell and clear password.
+ * Do not expose this as a Web App action.
+ */
+function hashPasswordForUser(username, password) {
+  const salt = Utilities.getUuid().replace(/-/g, "");
+  return hashPasswordWithSalt_(username, password, salt);
+}
+
+function loginFailureCacheKey_(username) {
+  const bytes = Utilities.computeDigest(
+    Utilities.DigestAlgorithm.SHA_256,
+    normalizeString_(username).toLowerCase(),
+    Utilities.Charset.UTF_8
+  );
+  const hex = bytes.map((b) => {
+    const value = b < 0 ? b + 256 : b;
+    return ("0" + value.toString(16)).slice(-2);
+  }).join("");
+  return "login_fail_" + hex;
+}
+
+function assertLoginNotLocked_(username) {
+  const count = Number(CacheService.getScriptCache().get(loginFailureCacheKey_(username)) || 0);
+  if (count >= CONFIG.LOGIN_MAX_FAILED_ATTEMPTS) {
+    throw httpError_("تم إيقاف محاولات الدخول مؤقتًا بسبب تكرار كلمة مرور خاطئة. حاول مرة أخرى بعد 15 دقيقة.", 429);
+  }
+}
+
+function recordFailedLogin_(username) {
+  const cache = CacheService.getScriptCache();
+  const key = loginFailureCacheKey_(username);
+  const count = Number(cache.get(key) || 0) + 1;
+  cache.put(key, String(count), CONFIG.LOGIN_LOCKOUT_SECONDS);
+}
+
+function clearFailedLogins_(username) {
+  CacheService.getScriptCache().remove(loginFailureCacheKey_(username));
+}
+
 function requireAuth_(req) {
   const token = String(req.token || "").trim();
   if (!token) throw httpError_("الجلسة غير صالحة. يرجى تسجيل الدخول.", 401);
 
-  const username = validateSessionToken_(token);
-  if (!username) throw httpError_("انتهت الجلسة. يرجى تسجيل الدخول مرة أخرى.", 401);
+  const payload = validateSessionToken_(token);
+  if (!payload) throw httpError_("انتهت الجلسة. يرجى تسجيل الدخول مرة أخرى.", 401);
 
   const usersSheet = getAppSheet_(CONFIG.USERS_SHEET_NAME);
   const users = readSheetObjects_(usersSheet);
-  const matched = users.find((u) => normalizeString_(u.username).toLowerCase() === username.toLowerCase() && parseBooleanLike_(u.is_active, true));
+  const activeMatches = users.filter((u) => {
+    return normalizeString_(u.username).toLowerCase() === String(payload.u).toLowerCase() &&
+      parseBooleanLike_(u.is_active, false);
+  });
 
-  if (!matched) throw httpError_("المستخدم غير موجود أو غير مفعل.", 401);
-  return buildUserFromRow_(matched);
+  if (activeMatches.length > 1) {
+    throw httpError_("يوجد أكثر من مستخدم مفعّل بنفس اسم المستخدم في تبويب Users. راجع إعدادات المستخدمين.", 500);
+  }
+  if (!activeMatches.length) throw httpError_("المستخدم غير موجود أو غير مفعل.", 401);
+
+  const user = buildUserFromRow_(activeMatches[0]);
+  if (Number(payload.tv || 0) !== Number(user.tokenVersion || 0)) {
+    throw httpError_("انتهت الجلسة. يرجى تسجيل الدخول مرة أخرى.", 401);
+  }
+  return user;
+}
+
+function logout_(user) {
+  // Incrementing token_version revokes every token issued before logout,
+  // including copies that may still exist in another browser.
+  incrementUserTokenVersion_(user.username);
+  return { ok: true, message: "تم تسجيل الخروج." };
+}
+
+function incrementUserTokenVersion_(username) {
+  const sheet = getAppSheet_(CONFIG.USERS_SHEET_NAME);
+  ensureSheetHeaders_(sheet, USER_HEADERS);
+  const data = sheet.getDataRange().getValues();
+  if (data.length < 2) return;
+  const headers = data[0].map((h) => normalizeHeader_(h));
+  const usernameCol = headers.indexOf("username");
+  const tokenVersionCol = headers.indexOf("token_version");
+  if (usernameCol === -1 || tokenVersionCol === -1) return;
+
+  for (let i = 1; i < data.length; i++) {
+    if (normalizeString_(data[i][usernameCol]).toLowerCase() === normalizeString_(username).toLowerCase()) {
+      const current = Number(data[i][tokenVersionCol] || 0);
+      sheet.getRange(i + 1, tokenVersionCol + 1).setValue((Number.isFinite(current) ? current : 0) + 1);
+      return;
+    }
+  }
 }
 
 function buildUserFromRow_(row) {
@@ -251,13 +394,15 @@ function buildUserFromRow_(row) {
   const displayName = normalizeString_(row.display_name) || username;
   const warehouseGroups = parseWarehouseGroups_(row.warehouse_groups || row.warehouse_group || row["Warehouse Group"]);
   const role = normalizeString_(row.role) || "matcher";
+  const tokenVersion = Number(row.token_version || 0);
 
   return {
     username: username,
     displayName: displayName,
     warehouseGroups: warehouseGroups,
     role: role,
-    isActive: parseBooleanLike_(row.is_active, true),
+    isActive: parseBooleanLike_(row.is_active, false),
+    tokenVersion: Number.isFinite(tokenVersion) ? tokenVersion : 0,
   };
 }
 
@@ -270,11 +415,12 @@ function sanitizeUser_(user) {
   };
 }
 
-function createSessionToken_(username) {
+function createSessionToken_(user) {
   const issuedAt = Math.floor(Date.now() / 1000);
   const exp = issuedAt + CONFIG.TOKEN_TTL_SECONDS;
   const payload = {
-    u: username,
+    u: user.username,
+    tv: Number(user.tokenVersion || 0),
     iat: issuedAt,
     exp: exp,
   };
@@ -301,7 +447,7 @@ function validateSessionToken_(token) {
   if (!payload || !payload.u || !payload.exp) return null;
   const now = Math.floor(Date.now() / 1000);
   if (now > Number(payload.exp)) return null;
-  return String(payload.u);
+  return payload;
 }
 
 function signPayload_(payloadB64) {
@@ -328,7 +474,7 @@ function requireAdmin_(req) {
     throw httpError_("ADMIN_PASSWORD غير مضبوط في Script Properties.", 403);
   }
   const provided = String(req.adminPassword || req.admin_password || "");
-  if (!provided || provided !== configured) {
+  if (!provided || !constantTimeEquals_(provided, configured)) {
     throw httpError_("غير مصرح. كلمة مرور الأدمن غير صحيحة.", 401);
   }
   return true;
@@ -337,7 +483,7 @@ function requireAdmin_(req) {
 function updateUserLastLogin_(usersSheet, usernameLower) {
   const data = usersSheet.getDataRange().getValues();
   if (data.length < 2) return;
-  const headers = data[0].map((h) => normalizeString_(h));
+  const headers = data[0].map((h) => normalizeHeader_(h));
   const usernameCol = headers.indexOf("username");
   let lastLoginCol = headers.indexOf("last_login_at");
 
@@ -361,19 +507,18 @@ function updateUserLastLogin_(usersSheet, usernameLower) {
  * ========================= */
 
 function searchCustomers_(req, user) {
-  const q = normalizeString_(req.q).toLowerCase();
+  const q = normalizeSearchText_(req.q);
   if (!q) {
-    return { ok: true, items: [] };
+    return { ok: true, items: [], hasMore: false };
   }
 
-  const allowedGroups = new Set((user.warehouseGroups || []).map(normalizeKey_));
-  const sheet = getCustomersSheet_();
-  const rows = readSheetObjects_(sheet);
+  const allowedGroups = new Set((user.warehouseGroups || []).map(normalizeGroupKey_));
+  const customers = getCustomerRows_();
   const results = [];
+  let hasMore = false;
 
-  for (let i = 0; i < rows.length; i++) {
-    const row = rows[i];
-    const customer = mapCustomerRow_(row);
+  for (let i = 0; i < customers.length; i++) {
+    const customer = customers[i];
     if (!isCustomerAllowed_(customer, allowedGroups)) continue;
 
     const haystack = [
@@ -382,62 +527,95 @@ function searchCustomers_(req, user) {
       customer.unifiedName,
       customer.telephone,
       customer.workerName,
-    ].map((v) => normalizeString_(v).toLowerCase()).join(" | ");
+    ].map(normalizeSearchText_).join(" | ");
 
     if (haystack.indexOf(q) !== -1) {
+      if (results.length >= CONFIG.SEARCH_LIMIT) {
+        hasMore = true;
+        break;
+      }
       results.push(customer);
-      if (results.length >= CONFIG.SEARCH_LIMIT) break;
     }
   }
 
-  return { ok: true, items: results };
+  return { ok: true, items: results, hasMore: hasMore, limit: CONFIG.SEARCH_LIMIT };
 }
 
 function getCustomer_(req, user) {
   const account = normalizeString_(req.account);
   if (!account) throw httpError_("كود العميل مطلوب.", 400);
 
-  const allowedGroups = new Set((user.warehouseGroups || []).map(normalizeKey_));
-  const sheet = getCustomersSheet_();
-  const rows = readSheetObjects_(sheet);
+  const customer = findAllowedCustomer_(account, user);
+  return { ok: true, customer: customer };
+}
+
+function findAllowedCustomer_(account, user) {
+  const allowedGroups = new Set((user.warehouseGroups || []).map(normalizeGroupKey_));
   const accountKey = normalizeKey_(account);
+  const matches = getCustomerRows_().filter((customer) => {
+    return normalizeKey_(customer.account) === accountKey;
+  });
 
-  for (let i = 0; i < rows.length; i++) {
-    const customer = mapCustomerRow_(rows[i]);
-    if (normalizeKey_(customer.account) === accountKey) {
-      if (!isCustomerAllowed_(customer, allowedGroups)) {
-        throw httpError_("غير مسموح لك بالوصول إلى هذا العميل.", 403);
-      }
-      return { ok: true, customer: customer };
-    }
+  if (!matches.length) throw httpError_("العميل غير موجود.", 404);
+
+  const allowedMatches = matches.filter((customer) => isCustomerAllowed_(customer, allowedGroups));
+  if (!allowedMatches.length) {
+    throw httpError_("غير مسموح لك بالوصول إلى هذا العميل.", 403);
   }
+  if (allowedMatches.length > 1) {
+    throw httpError_("يوجد أكثر من عميل بنفس الكود ضمن صلاحياتك. راجع تكرار Account في قاعدة العملاء قبل المتابعة.", 409);
+  }
+  return allowedMatches[0];
+}
 
-  throw httpError_("العميل غير موجود.", 404);
+function getCustomerRows_() {
+  const sheet = getCustomersSheet_();
+  const values = sheet.getDataRange().getValues();
+  if (values.length < 2) return [];
+
+  const headers = values[0].map((h) => normalizeHeader_(h));
+  const columnIndex = {};
+  Object.keys(CUSTOMER_COLUMNS).forEach((field) => {
+    columnIndex[field] = headers.indexOf(normalizeHeader_(CUSTOMER_COLUMNS[field]));
+  });
+
+  const customers = [];
+  for (let r = 1; r < values.length; r++) {
+    const row = values[r];
+    if (!row.some((value) => value !== "" && value !== null && value !== undefined)) continue;
+    const customer = {};
+    Object.keys(CUSTOMER_COLUMNS).forEach((field) => {
+      const idx = columnIndex[field];
+      customer[field] = idx === -1 ? "" : row[idx];
+    });
+    customers.push(mapCustomerRow_(customer));
+  }
+  return customers;
 }
 
 function mapCustomerRow_(row) {
   return {
-    account: getRowValue_(row, CUSTOMER_COLUMNS.account),
-    name: getRowValue_(row, CUSTOMER_COLUMNS.name),
-    warehouseGroup: getRowValue_(row, CUSTOMER_COLUMNS.warehouseGroup),
-    customerGroup: getRowValue_(row, CUSTOMER_COLUMNS.customerGroup),
-    eligibleCreditLimit: toNumberOrString_(getRowValue_(row, CUSTOMER_COLUMNS.eligibleCreditLimit)),
-    creditLimit: toNumberOrString_(getRowValue_(row, CUSTOMER_COLUMNS.creditLimit)),
-    balance: toNumberOrString_(getRowValue_(row, CUSTOMER_COLUMNS.balance)),
-    paymentSchedule: getRowValue_(row, CUSTOMER_COLUMNS.paymentSchedule),
-    worker: getRowValue_(row, CUSTOMER_COLUMNS.worker),
-    workerName: getRowValue_(row, CUSTOMER_COLUMNS.workerName),
-    companyChain: getRowValue_(row, CUSTOMER_COLUMNS.companyChain),
-    segment: getRowValue_(row, CUSTOMER_COLUMNS.segment),
-    idNumber: getRowValue_(row, CUSTOMER_COLUMNS.idNumber),
-    telephone: getRowValue_(row, CUSTOMER_COLUMNS.telephone),
-    accountStatus: getRowValue_(row, CUSTOMER_COLUMNS.accountStatus),
-    unifiedName: getRowValue_(row, CUSTOMER_COLUMNS.unifiedName),
+    account: normalizeIdentifier_(row.account),
+    name: normalizeString_(row.name),
+    warehouseGroup: normalizeString_(row.warehouseGroup),
+    customerGroup: normalizeString_(row.customerGroup),
+    eligibleCreditLimit: toNumberOrString_(row.eligibleCreditLimit),
+    creditLimit: toNumberOrString_(row.creditLimit),
+    balance: toNumberOrString_(row.balance),
+    paymentSchedule: normalizeString_(row.paymentSchedule),
+    worker: normalizeIdentifier_(row.worker),
+    workerName: normalizeString_(row.workerName),
+    companyChain: normalizeString_(row.companyChain),
+    segment: normalizeString_(row.segment),
+    idNumber: normalizeIdentifier_(row.idNumber),
+    telephone: normalizeIdentifier_(row.telephone),
+    accountStatus: normalizeString_(row.accountStatus),
+    unifiedName: normalizeString_(row.unifiedName),
   };
 }
 
 function isCustomerAllowed_(customer, allowedGroupsSet) {
-  const group = normalizeKey_(customer.warehouseGroup);
+  const group = normalizeGroupKey_(customer.warehouseGroup);
   if (!group) return false;
   return allowedGroupsSet.has(group);
 }
@@ -451,37 +629,51 @@ function saveMatch_(req, user) {
   const account = normalizeString_(match.account || (match.customerSnapshot && match.customerSnapshot.account));
   if (!account) throw httpError_("يجب اختيار العميل قبل الحفظ.", 400);
 
-  // Ensure the customer exists and is allowed
-  const allowedGroups = new Set((user.warehouseGroups || []).map(normalizeKey_));
-  const customersSheet = getCustomersSheet_();
-  const customers = readSheetObjects_(customersSheet);
-  const customerRow = customers
-    .map(mapCustomerRow_)
-    .find((c) => normalizeKey_(c.account) === normalizeKey_(account));
+  const clientRequestId = normalizeString_(match.clientRequestId);
+  if (clientRequestId && !/^[A-Za-z0-9._-]{8,128}$/.test(clientRequestId)) {
+    throw httpError_("معرّف طلب الحفظ غير صالح.", 400);
+  }
 
-  if (!customerRow) throw httpError_("العميل غير موجود.", 404);
-  if (!isCustomerAllowed_(customerRow, allowedGroups)) throw httpError_("غير مسموح لك بحفظ مطابقة لهذا العميل.", 403);
+  // Re-read the customer server-side. The client snapshot is never trusted
+  // for identity, warehouse permission, or the original system balance.
+  const customerRow = findAllowedCustomer_(account, user);
 
   const systemDebtBalance = toNumberRequired_(match.systemDebtBalance, "مديونية العميل بالسيستم");
   const customerBooksBalance = toNumberRequired_(match.customerBooksBalance, "رصيد الشركة لدى دفاتر العميل");
   const matchNotes = normalizeString_(match.matchNotes);
   if (!matchNotes) throw httpError_("ملاحظات المطابقة مطلوبة.", 400);
 
+  const originalSystemBalance = toNumberOrString_(customerRow.balance);
+  const originalBalanceNumber = typeof originalSystemBalance === "number" ? originalSystemBalance : null;
+  const systemBalanceEdited = originalBalanceNumber === null ||
+    Math.abs(systemDebtBalance - originalBalanceNumber) > 0.005;
+  const systemBalanceEditReason = normalizeString_(match.systemBalanceEditReason);
+  if (systemBalanceEdited && !systemBalanceEditReason) {
+    throw httpError_(
+      originalBalanceNumber === null
+        ? "قيمة مديونية النظام غير متاحة كرقم في الشيت؛ اكتب سبب إدخالها يدويًا."
+        : "غيّرت مديونية النظام عن قيمة الشيت؛ اكتب سبب التعديل قبل الحفظ.",
+      400
+    );
+  }
+
+  const lastInvoiceValue = toOptionalNonNegativeNumber_(match.lastInvoiceValue, "قيمة آخر فاتورة");
+  const withdrawalsValue = toOptionalNonNegativeNumber_(match.withdrawalsValue, "قيمة مسحوبات العميل");
+  const collectionsValue = toOptionalNonNegativeNumber_(match.collectionsValue, "قيمة متحصلات العميل");
+  const lastInvoiceDate = parseOptionalInvoiceDate_(match.lastInvoiceDate);
+
   // Server-side authoritative calculation
   const differenceAmount = roundTo_(systemDebtBalance - customerBooksBalance, 2);
   const matchStatus = (differenceAmount > -1 && differenceAmount < 1) ? "مطابق" : "غير مطابق";
 
-  const matchLogSheet = getOrCreateSheet_(CONFIG.MATCH_LOG_SHEET_NAME);
-  ensureSheetHeaders_(matchLogSheet, MATCH_LOG_HEADERS);
-
-  const matchId = generateMatchId_();
   const createdAt = new Date();
-  const matchDate = normalizeString_(match.matchDate) ? new Date(match.matchDate) : createdAt;
+  const matchDate = parseMatchDate_(match.matchDate, createdAt);
 
   const rowObject = {
-    match_id: matchId,
+    match_id: generateMatchId_(),
+    client_request_id: clientRequestId,
     created_at: createdAt,
-    match_date: isValidDate_(matchDate) ? matchDate : createdAt,
+    match_date: matchDate,
     performed_by_username: user.username,
     performed_by_name: user.displayName || user.username,
     warehouse_group_snapshot: customerRow.warehouseGroup || "",
@@ -499,6 +691,9 @@ function saveMatch_(req, user) {
     current_address: normalizeString_(match.currentAddress),
     correct_address: normalizeString_(match.correctAddress),
     system_debt_balance: systemDebtBalance,
+    original_system_balance_snapshot: originalSystemBalance,
+    system_balance_edited: systemBalanceEdited,
+    system_balance_edit_reason: systemBalanceEdited ? systemBalanceEditReason : "",
     customer_books_balance: customerBooksBalance,
     difference_amount: differenceAmount,
     match_status: matchStatus,
@@ -506,11 +701,11 @@ function saveMatch_(req, user) {
     credit_limit_snapshot: toNumberOrString_(customerRow.creditLimit),
     eligible_credit_limit_snapshot: toNumberOrString_(customerRow.eligibleCreditLimit),
     guarantee_description: normalizeString_(match.guaranteeDescription),
-    last_invoice_value: toNullableNumber_(match.lastInvoiceValue),
-    last_invoice_date: normalizeString_(match.lastInvoiceDate),
+    last_invoice_value: lastInvoiceValue,
+    last_invoice_date: lastInvoiceDate,
     followup_whatsapp_numbers: normalizeString_(match.followupWhatsappNumbers),
-    withdrawals_value: toNullableNumber_(match.withdrawalsValue),
-    collections_value: toNullableNumber_(match.collectionsValue),
+    withdrawals_value: withdrawalsValue,
+    collections_value: collectionsValue,
     received_receipt_from_rep: normalizeString_(match.receivedReceiptFromRep),
     received_system_invoice_from_rep: normalizeString_(match.receivedSystemInvoiceFromRep),
     customer_notes: normalizeString_(match.customerNotes),
@@ -519,58 +714,154 @@ function saveMatch_(req, user) {
     source: normalizeString_(match.source) || "web",
   };
 
-  appendObjectRow_(matchLogSheet, MATCH_LOG_HEADERS, rowObject);
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    const matchLogSheet = getOrCreateSheet_(CONFIG.MATCH_LOG_SHEET_NAME);
+    ensureSheetHeaders_(matchLogSheet, MATCH_LOG_HEADERS);
+
+    if (clientRequestId) {
+      const existing = findMatchByClientRequestId_(matchLogSheet, clientRequestId);
+      if (existing) {
+        return {
+          ok: true,
+          duplicate: true,
+          matchId: existing.match_id || "",
+          matchStatus: existing.match_status || matchStatus,
+          differenceAmount: existing.difference_amount,
+          message: "هذه المطابقة كانت محفوظة بالفعل، ولم يتم إنشاء سجل مكرر.",
+        };
+      }
+    }
+
+    appendObjectRow_(matchLogSheet, MATCH_LOG_HEADERS, rowObject);
+  } finally {
+    lock.releaseLock();
+  }
 
   return {
     ok: true,
-    matchId: matchId,
+    duplicate: false,
+    matchId: rowObject.match_id,
     matchStatus: matchStatus,
     differenceAmount: differenceAmount,
     message: "تم حفظ المطابقة بنجاح.",
   };
 }
 
+function findMatchByClientRequestId_(sheet, clientRequestId) {
+  const lastRow = sheet.getLastRow();
+  const lastColumn = sheet.getLastColumn();
+  if (lastRow < 2 || lastColumn < 1) return null;
+
+  const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0].map((h) => normalizeHeader_(h));
+  const requestIdCol = headers.indexOf("client_request_id");
+  if (requestIdCol === -1) return null;
+
+  const requestIds = sheet.getRange(2, requestIdCol + 1, lastRow - 1, 1).getValues();
+  for (let i = 0; i < requestIds.length; i++) {
+    if (normalizeString_(requestIds[i][0]) !== clientRequestId) continue;
+    const rowValues = sheet.getRange(i + 2, 1, 1, lastColumn).getValues()[0];
+    const existing = {};
+    headers.forEach((header, idx) => {
+      if (header) existing[header] = rowValues[idx];
+    });
+    return existing;
+  }
+  return null;
+}
+
+function parseMatchDate_(value, fallback) {
+  if (!normalizeString_(value)) return fallback;
+  const parsed = new Date(value);
+  if (!isValidDate_(parsed)) {
+    throw httpError_("تاريخ/وقت المطابقة غير صالح.", 400);
+  }
+  if (parsed.getTime() > Date.now() + 5 * 60 * 1000) {
+    throw httpError_("تاريخ/وقت المطابقة لا يمكن أن يكون في المستقبل.", 400);
+  }
+  return parsed;
+}
+
+function parseOptionalInvoiceDate_(value) {
+  const text = normalizeString_(value);
+  if (!text) return "";
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(text)) {
+    throw httpError_("تاريخ آخر فاتورة غير صالح.", 400);
+  }
+  const parsed = new Date(text + "T00:00:00");
+  if (!isValidDate_(parsed)) {
+    throw httpError_("تاريخ آخر فاتورة غير صالح.", 400);
+  }
+  const today = new Date();
+  today.setHours(23, 59, 59, 999);
+  if (parsed > today) {
+    throw httpError_("تاريخ آخر فاتورة لا يمكن أن يكون في المستقبل.", 400);
+  }
+  return parsed;
+}
+
+function toOptionalNonNegativeNumber_(value, fieldLabel) {
+  const number = toNullableNumber_(value);
+  if (number === null) {
+    if (value === null || value === undefined || normalizeString_(value) === "") return "";
+    throw httpError_(fieldLabel + " يجب أن تكون رقمًا.", 400);
+  }
+  if (number < 0) {
+    throw httpError_(fieldLabel + " لا يمكن أن تكون سالبة.", 400);
+  }
+  return number;
+}
+
 /* =========================
  * Sheet helpers
  * ========================= */
 
+function getScriptProperty_(name) {
+  return normalizeString_(PropertiesService.getScriptProperties().getProperty(name));
+}
+
 function getCustomersSpreadsheet_() {
-  if (!CONFIG.CUSTOMERS_SPREADSHEET_ID) {
-    throw httpError_("CUSTOMERS_SPREADSHEET_ID غير مضبوط في الإعدادات.", 500);
+  const spreadsheetId = getScriptProperty_(CONFIG.CUSTOMERS_SPREADSHEET_ID_PROPERTY);
+  if (!spreadsheetId) {
+    throw httpError_("CUSTOMERS_SPREADSHEET_ID غير مضبوط في Script Properties.", 500);
   }
-  return SpreadsheetApp.openById(CONFIG.CUSTOMERS_SPREADSHEET_ID);
+  return SpreadsheetApp.openById(spreadsheetId);
+}
+
+function getCustomersSheetName_() {
+  return getScriptProperty_(CONFIG.CUSTOMERS_SHEET_NAME_PROPERTY) || CONFIG.DEFAULT_CUSTOMERS_SHEET_NAME;
 }
 
 function getAppSpreadsheet_() {
-  // إذا كان السكربت مربوطًا (Bound) بملف شيت التطبيق الجديد، اترك APP_SPREADSHEET_ID فارغًا.
-  if (CONFIG.APP_SPREADSHEET_ID && String(CONFIG.APP_SPREADSHEET_ID).trim()) {
-    return SpreadsheetApp.openById(String(CONFIG.APP_SPREADSHEET_ID).trim());
+  // إذا كان السكربت مربوطًا (Bound) بملف شيت التطبيق، اترك
+  // APP_SPREADSHEET_ID غير مضبوط في Script Properties.
+  const spreadsheetId = getScriptProperty_(CONFIG.APP_SPREADSHEET_ID_PROPERTY);
+  if (spreadsheetId) {
+    return SpreadsheetApp.openById(spreadsheetId);
   }
   const active = SpreadsheetApp.getActiveSpreadsheet();
   if (active) return active;
-  throw httpError_("لم يتم تحديد ملف شيت التطبيق. اضبط APP_SPREADSHEET_ID أو اربط السكربت بملف شيت التطبيق.", 500);
-}
-
-function getSheet_(name) {
-  return getAppSheet_(name);
+  throw httpError_("لم يتم تحديد ملف شيت التطبيق. اضبط APP_SPREADSHEET_ID في Script Properties أو اربط السكربت بملف شيت التطبيق.", 500);
 }
 
 function getAppSheet_(name) {
   const ss = getAppSpreadsheet_();
   const sheet = ss.getSheetByName(name);
   if (!sheet) {
-    const tabs = ss.getSheets().map(function (s) { return s.getName(); }).join(", ");
-    throw httpError_('لم يتم العثور على تبويب "' + name + '" داخل ملف التطبيق (' + ss.getName() + '). التبويبات الموجودة: ' + tabs, 500);
+    console.error("Missing app sheet tab: " + name);
+    throw httpError_('لم يتم العثور على تبويب "' + name + '" داخل ملف التطبيق. راجع إعدادات الشيت.', 500);
   }
   return sheet;
 }
 
 function getCustomersSheet_() {
   const ss = getCustomersSpreadsheet_();
-  const sheet = ss.getSheetByName(CONFIG.CUSTOMERS_SHEET_NAME);
+  const sheetName = getCustomersSheetName_();
+  const sheet = ss.getSheetByName(sheetName);
   if (!sheet) {
-    const tabs = ss.getSheets().map(function (s) { return s.getName(); }).join(", ");
-    throw httpError_('لم يتم العثور على تبويب العملاء "' + CONFIG.CUSTOMERS_SHEET_NAME + '" داخل ملف قاعدة العملاء (' + ss.getName() + '). التبويبات الموجودة: ' + tabs, 500);
+    console.error("Missing customers sheet tab: " + sheetName);
+    throw httpError_('لم يتم العثور على تبويب العملاء "' + sheetName + '" داخل ملف قاعدة العملاء. راجع إعدادات الشيت.', 500);
   }
   return sheet;
 }
@@ -594,17 +885,20 @@ function ensureSheetHeaders_(sheet, headers) {
   }
 
   // Ensure all required headers exist (append missing at end only).
-  const current = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => normalizeString_(h));
-  const missing = headers.filter((h) => current.indexOf(h) === -1);
+  // Header comparison is case/space/underscore-insensitive so an existing
+  // "Warehouse Groups" style header is not duplicated.
+  const currentRaw = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0];
+  const current = currentRaw.map((h) => normalizeHeader_(h));
+  const missing = headers.filter((h) => current.indexOf(normalizeHeader_(h)) === -1);
   if (missing.length) {
-    sheet.getRange(1, current.length + 1, 1, missing.length).setValues([missing]);
+    sheet.getRange(1, currentRaw.length + 1, 1, missing.length).setValues([missing]);
   }
 }
 
 function readSheetObjects_(sheet) {
   const values = sheet.getDataRange().getValues();
   if (values.length < 2) return [];
-  const headers = values[0].map((h) => normalizeString_(h));
+  const headers = values[0].map((h) => normalizeHeader_(h));
   const rows = [];
 
   for (let i = 1; i < values.length; i++) {
@@ -612,7 +906,13 @@ function readSheetObjects_(sheet) {
     const obj = { __rowNumber: i + 1 };
     let hasValue = false;
     for (let c = 0; c < headers.length; c++) {
-      const key = headers[c] || `col_${c + 1}`;
+      const baseKey = headers[c] || `col_${c + 1}`;
+      let key = baseKey;
+      let suffix = 2;
+      while (Object.prototype.hasOwnProperty.call(obj, key) && normalizeString_(obj[key]) !== "") {
+        key = baseKey + "__" + suffix;
+        suffix += 1;
+      }
       const value = row[c];
       obj[key] = value;
       if (!hasValue && value !== "" && value !== null && value !== undefined) hasValue = true;
@@ -623,42 +923,89 @@ function readSheetObjects_(sheet) {
 }
 
 function appendObjectRow_(sheet, preferredHeaders, rowObject) {
-  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0].map((h) => normalizeString_(h));
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
+    .map((h) => normalizeHeader_(h));
+  const normalizedRowObject = {};
+  Object.keys(rowObject).forEach((key) => {
+    normalizedRowObject[normalizeHeader_(key)] = rowObject[key];
+  });
   const row = headers.map((h) => {
-    if (Object.prototype.hasOwnProperty.call(rowObject, h)) return rowObject[h];
-    // Fallback for cases where header order differs and preferred headers were appended.
+    if (Object.prototype.hasOwnProperty.call(normalizedRowObject, h)) {
+      return sanitizeSheetCellValue_(normalizedRowObject[h]);
+    }
     return "";
   });
   sheet.appendRow(row);
+}
+
+function sanitizeSheetCellValue_(value) {
+  if (typeof value !== "string") return value;
+  // Prevent user-entered text from being interpreted as a Sheets formula.
+  // A leading apostrophe forces text in Google Sheets and is not displayed.
+  if (/^[=+\-@\t\r]/.test(value)) return "'" + value;
+  return value;
 }
 
 /* =========================
  * Utility helpers
  * ========================= */
 
-function getRowValue_(row, columnName) {
-  if (!row || !columnName) return "";
-  if (Object.prototype.hasOwnProperty.call(row, columnName)) return row[columnName];
-
-  // Try loose match for minor header spacing differences
-  const target = normalizeKey_(columnName);
-  for (var key in row) {
-    if (normalizeKey_(key) === target) return row[key];
-  }
-  return "";
-}
-
 function normalizeString_(v) {
   if (v === null || v === undefined) return "";
   return String(v).trim();
 }
 
-function normalizeKey_(v) {
+function normalizeDigits_(v) {
+  return String(v == null ? "" : v)
+    .replace(/[٠-٩]/g, (d) => String("٠١٢٣٤٥٦٧٨٩".indexOf(d)))
+    .replace(/[۰-۹]/g, (d) => String("۰۱۲۳۴۵۶۷۸۹".indexOf(d)));
+}
+
+function normalizeHeader_(v) {
   return normalizeString_(v)
+    .toLowerCase()
+    .replace(/[\u200f\u200e]/g, "")
+    .replace(/[\s-]+/g, "_")
+    .replace(/_+/g, "_")
+    .replace(/^_+|_+$/g, "");
+}
+
+function normalizeKey_(v) {
+  return normalizeDigits_(normalizeString_(v))
     .toLowerCase()
     .replace(/[\u200f\u200e]/g, "")
     .replace(/\s+/g, " ")
     .trim();
+}
+
+function normalizeGroupKey_(v) {
+  // Treat WH-1, WH_1, WH 1 and wh1 as the same warehouse group. This avoids
+  // a user seeing zero customers because of a harmless formatting mismatch.
+  return normalizeKey_(v).replace(/[\s_-]+/g, "");
+}
+
+function normalizeSearchText_(v) {
+  return normalizeDigits_(normalizeString_(v))
+    .toLowerCase()
+    .replace(/[\u064b-\u065f\u0670\u0640]/g, "")
+    .replace(/[إأآٱ]/g, "ا")
+    .replace(/ة/g, "ه")
+    .replace(/ى/g, "ي")
+    .replace(/ؤ/g, "و")
+    .replace(/ئ/g, "ي")
+    .replace(/[\u200f\u200e]/g, "")
+    .replace(/[\s\-()+]+/g, "")
+    .trim();
+}
+
+function normalizeIdentifier_(v) {
+  if (v === null || v === undefined) return "";
+  if (typeof v === "number") {
+    // Identifiers should be stored as text in Sheets to preserve leading
+    // zeros; this only prevents values such as 1001.0 in API responses.
+    return Number.isInteger(v) ? String(v) : String(v);
+  }
+  return normalizeString_(v);
 }
 
 function parseWarehouseGroups_(value) {
@@ -667,25 +1014,47 @@ function parseWarehouseGroups_(value) {
   }
   const s = normalizeString_(value);
   if (!s) return [];
-  return s.split(/[,\n;|]+/).map((x) => normalizeString_(x)).filter(Boolean);
+  return s.split(/[,،\n;|]+/).map((x) => normalizeString_(x)).filter(Boolean);
 }
 
 function parseBooleanLike_(value, defaultValue) {
   if (value === true || value === false) return value;
+  if (typeof value === "number") return value !== 0;
   const s = normalizeString_(value).toLowerCase();
   if (!s) return defaultValue;
-  if (["true", "1", "yes", "y", "نعم", "active"].indexOf(s) !== -1) return true;
-  if (["false", "0", "no", "n", "لا", "inactive"].indexOf(s) !== -1) return false;
+  if (["true", "1", "yes", "y", "نعم", "active", "مفعل", "نشط"].indexOf(s) !== -1) return true;
+  if (["false", "0", "no", "n", "لا", "inactive", "غير مفعل", "موقوف", "غير نشط"].indexOf(s) !== -1) return false;
   return defaultValue;
+}
+
+function parseNumberValue_(value) {
+  if (value === null || value === undefined || value === "") return null;
+  if (typeof value === "number") return Number.isFinite(value) ? value : null;
+
+  let s = normalizeDigits_(String(value).trim())
+    .replace(/[٬,\s_]/g, "")
+    .replace(/٫/g, ".")
+    .replace(/−/g, "-");
+  if (!s) return null;
+
+  let sign = 1;
+  if (/^\(.*\)$/.test(s)) {
+    sign = -1;
+    s = s.slice(1, -1);
+  }
+  if (s.endsWith("-")) {
+    sign *= -1;
+    s = s.slice(0, -1);
+  }
+
+  const n = Number(s);
+  return Number.isFinite(n) ? sign * n : null;
 }
 
 function toNumberOrString_(value) {
   if (value === null || value === undefined || value === "") return "";
-  if (typeof value === "number") return value;
-  const s = String(value).replace(/,/g, "").trim();
-  if (!s) return "";
-  const n = Number(s);
-  return Number.isFinite(n) ? n : String(value).trim();
+  const n = parseNumberValue_(value);
+  return n === null ? String(value).trim() : n;
 }
 
 function toNumberRequired_(value, fieldLabel) {
@@ -695,12 +1064,7 @@ function toNumberRequired_(value, fieldLabel) {
 }
 
 function toNullableNumber_(value) {
-  if (value === null || value === undefined || value === "") return null;
-  if (typeof value === "number") return Number.isFinite(value) ? value : null;
-  const s = String(value).replace(/,/g, "").trim();
-  if (!s) return null;
-  const n = Number(s);
-  return Number.isFinite(n) ? n : null;
+  return parseNumberValue_(value);
 }
 
 function roundTo_(num, decimals) {
@@ -715,8 +1079,8 @@ function isValidDate_(d) {
 function generateMatchId_() {
   const tz = Session.getScriptTimeZone() || "UTC";
   const stamp = Utilities.formatDate(new Date(), tz, "yyyyMMdd-HHmmss");
-  const rand = Math.floor(Math.random() * 9000) + 1000;
-  return `MATCH-${stamp}-${rand}`;
+  const unique = Utilities.getUuid().replace(/-/g, "").slice(0, 8).toUpperCase();
+  return `MATCH-${stamp}-${unique}`;
 }
 
 function base64UrlEncode_(str) {
@@ -755,19 +1119,11 @@ function setupSheets() {
 
   let users = ss.getSheetByName(CONFIG.USERS_SHEET_NAME);
   if (!users) users = ss.insertSheet(CONFIG.USERS_SHEET_NAME);
-  ensureSheetHeaders_(users, ["username", "password", "display_name", "warehouse_groups", "is_active", "role", "last_login_at"]);
+  ensureSheetHeaders_(users, USER_HEADERS);
 
   let log = ss.getSheetByName(CONFIG.MATCH_LOG_SHEET_NAME);
   if (!log) log = ss.insertSheet(CONFIG.MATCH_LOG_SHEET_NAME);
   ensureSheetHeaders_(log, MATCH_LOG_HEADERS);
 
   return "Sheets are ready: Users, Match_Log";
-}
-
-function createDemoUser() {
-  const ss = getAppSpreadsheet_();
-  const users = ss.getSheetByName(CONFIG.USERS_SHEET_NAME) || ss.insertSheet(CONFIG.USERS_SHEET_NAME);
-  ensureSheetHeaders_(users, ["username", "password", "display_name", "warehouse_groups", "is_active", "role", "last_login_at"]);
-  users.appendRow(["matcher1", "123456", "محاسب المطابقة 1", "WH1,WH2", true, "matcher", ""]);
-  return "Demo user created: matcher1 / 123456 (change it)";
 }
