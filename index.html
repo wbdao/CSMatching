@@ -3,261 +3,337 @@
 <head>
   <meta charset="utf-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
-  <meta name="theme-color" content="#0f766e" />
-  <title>مطابقة العملاء</title>
+  <meta name="theme-color" content="#0b2e35" />
+  <meta name="description" content="لوحة مطابقة العملاء الميدانية" />
+  <title>CSMatching | لوحة مطابقة العملاء</title>
   <link rel="stylesheet" href="css/styles.css" />
 </head>
 <body>
   <div class="app-shell">
-    <header class="topbar">
-      <div class="topbar-inner">
-        <div>
-          <p class="eyebrow">نظام ميداني بسيط</p>
-          <h1>مطابقة العملاء</h1>
-          <p class="topbar-sub">تسجيل المطابقة والملاحظات بناءً على بيانات Google Sheet</p>
+    <aside class="sidebar" aria-label="التنقل الرئيسي">
+      <div class="brand">
+        <div class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M8 7h13M8 12h13M8 17h13"/><path d="m3.5 6.5 1 1 2-2"/><path d="m3.5 11.5 1 1 2-2"/><path d="m3.5 16.5 1 1 2-2"/></svg>
         </div>
-        <div id="sessionBadge" class="session-badge hidden">
-          <span class="dot"></span>
-          <span id="sessionBadgeText">غير مسجل الدخول</span>
+        <div>
+          <strong>CSMatching</strong>
+          <span>مطابقة العملاء</span>
         </div>
       </div>
-    </header>
 
-    <main class="container">
-      <section id="configWarning" class="card warning-card hidden">
-        <h2>إعداد مطلوب</h2>
-        <p>لم يتم ضبط رابط Google Apps Script API بعد. افتح ملف <code>js/api.js</code> وضع رابط الـ Web App في المتغير <code>API_BASE_URL</code>.</p>
-      </section>
+      <nav class="sidebar-nav">
+        <a href="#overviewSection" class="nav-link is-active">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
+          <span>نظرة عامة</span>
+        </a>
+        <a href="#searchSection" class="nav-link">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
+          <span>البحث عن عميل</span>
+        </a>
+        <a href="#customerSection" class="nav-link">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
+          <span>بيانات العميل</span>
+        </a>
+        <a href="#matchSection" class="nav-link">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
+          <span>نموذج المطابقة</span>
+        </a>
+      </nav>
 
-      <!-- Login Section -->
-      <section id="loginSection" class="card">
-        <div class="section-head">
-          <div>
-            <p class="section-kicker">الدخول</p>
-            <h2>تسجيل دخول القائم بالمطابقة</h2>
-            <p class="muted">أدخل اسم المستخدم وكلمة المرور المحددة في تبويب <code>Users</code>.</p>
-          </div>
+      <div class="sidebar-note">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+        <p>الوصول مقيد بمجموعات المخازن المصرح بها لكل مستخدم.</p>
+      </div>
+    </aside>
+
+    <div class="main-column">
+      <header class="topbar">
+        <div>
+          <p class="eyebrow">لوحة العمل الميدانية</p>
+          <h1>مطابقة العملاء</h1>
         </div>
+        <div id="sessionBadge" class="session-badge hidden">
+          <span class="dot" aria-hidden="true"></span>
+          <span id="sessionBadgeText">غير مسجل الدخول</span>
+        </div>
+      </header>
 
-        <form id="loginForm" class="form-grid" autocomplete="on">
-          <label class="field">
-            <span>اسم المستخدم</span>
-            <input id="username" name="username" type="text" required autocomplete="username" placeholder="مثال: matcher01" />
-          </label>
-          <label class="field">
-            <span>كلمة المرور</span>
-            <input id="password" name="password" type="password" required autocomplete="current-password" placeholder="••••••••" />
-          </label>
-          <div class="form-actions full-width">
-            <button type="submit" class="btn btn-primary" id="loginBtn">دخول</button>
+      <main class="container">
+        <section id="configWarning" class="card warning-card hidden">
+          <h2>إعداد مطلوب</h2>
+          <p>لم يتم ضبط رابط Google Apps Script API بعد. افتح ملف <code>js/api.js</code> وضع رابط الـ Web App في المتغير <code>API_BASE_URL</code>.</p>
+        </section>
+
+        <!-- Login Section -->
+        <section id="loginSection" class="login-layout">
+          <div class="login-hero">
+            <p class="section-kicker light">CSMatching Dashboard</p>
+            <h2>طابق أرصدة العملاء بثقة، من أي مكان.</h2>
+            <p>ابحث داخل نطاق صلاحيتك، راجع مديونية النظام، وسجّل نتيجة المطابقة وملاحظاتك في سجل مستقل لكل زيارة.</p>
+            <ul class="hero-points">
+              <li>صلاحيات حسب مجموعة المخزن</li>
+              <li>حساب تلقائي للفرق وحالة المطابقة</li>
+              <li>سجل مراجعة لكل عملية حفظ</li>
+            </ul>
           </div>
-        </form>
-        <div id="loginMessage" class="message" aria-live="polite"></div>
-      </section>
 
-      <!-- App Section -->
-      <section id="appSection" class="hidden">
-        <section class="card">
-          <div class="section-head row-between">
-            <div>
-              <p class="section-kicker">المستخدم الحالي</p>
-              <h2 id="currentUserName">-</h2>
-              <p class="muted">مجموعات المخازن المسموح بها: <span id="currentUserGroups" class="chips-inline">-</span></p>
+          <div class="card login-card">
+            <div class="section-head">
+              <p class="section-kicker">تسجيل الدخول</p>
+              <h2>أهلًا بعودتك</h2>
+              <p class="muted">أدخل بيانات حسابك المحددة في تبويب <code>Users</code>.</p>
             </div>
-            <button id="logoutBtn" class="btn btn-secondary btn-small" type="button">تسجيل خروج</button>
+
+            <form id="loginForm" class="login-form" autocomplete="on">
+              <label class="field">
+                <span>اسم المستخدم</span>
+                <input id="username" name="username" type="text" required autocomplete="username" placeholder="مثال: matcher01" />
+              </label>
+              <label class="field">
+                <span>كلمة المرور</span>
+                <input id="password" name="password" type="password" required autocomplete="current-password" placeholder="••••••••" />
+              </label>
+              <button type="submit" class="btn btn-primary btn-block" id="loginBtn">دخول إلى لوحة العمل</button>
+            </form>
+            <div id="loginMessage" class="message" aria-live="polite"></div>
           </div>
         </section>
 
-        <section class="card">
-          <div class="section-head">
-            <div>
-              <p class="section-kicker">1) البحث عن العميل</p>
-              <h2>ابحث داخل العملاء المسموح لك بهم</h2>
-              <p class="muted">يمكن البحث بالكود (Account) أو الاسم أو رقم الهاتف أو الاسم الموحد.</p>
+        <!-- App Section -->
+        <section id="appSection" class="hidden">
+          <section id="overviewSection" class="overview-grid" aria-label="نظرة عامة">
+            <article class="stat-card stat-primary">
+              <span class="stat-label">المستخدم الحالي</span>
+              <strong id="currentUserName" class="stat-value">-</strong>
+              <span class="stat-caption">جلسة عمل نشطة</span>
+            </article>
+            <article class="stat-card">
+              <span class="stat-label">مجموعات المخازن المسموح بها</span>
+              <strong id="currentUserGroups" class="stat-value chips-inline">-</strong>
+              <span class="stat-caption">نطاق البحث والحفظ</span>
+            </article>
+            <article class="stat-card workflow-card">
+              <span class="stat-label">خطوات المطابقة</span>
+              <ol class="workflow-steps">
+                <li><span>1</span>ابحث</li>
+                <li><span>2</span>راجع</li>
+                <li><span>3</span>سجّل واحفظ</li>
+              </ol>
+            </article>
+            <div class="overview-actions">
+              <button id="logoutBtn" class="btn btn-secondary" type="button">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
+                تسجيل خروج
+              </button>
             </div>
-          </div>
+          </section>
 
-          <form id="searchForm" class="search-bar">
-            <label class="field search-field">
-              <span class="sr-only">بحث</span>
-              <input id="searchInput" type="search" placeholder="اكتب كود العميل / الاسم / الهاتف..." />
-            </label>
-            <button type="submit" class="btn btn-primary" id="searchBtn">بحث</button>
-          </form>
-          <div id="searchMessage" class="message" aria-live="polite"></div>
-          <div id="searchResults" class="results-list"></div>
+          <section id="searchSection" class="card dashboard-card">
+            <div class="section-head">
+              <div class="section-title-wrap">
+                <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
+                <div>
+                  <p class="section-kicker">الخطوة 1 · البحث</p>
+                  <h2>ابحث عن العميل</h2>
+                  <p class="muted">ابحث بالكود أو الاسم أو رقم الهاتف أو الاسم الموحد، داخل العملاء المسموح لك بهم فقط.</p>
+                </div>
+              </div>
+            </div>
+
+            <form id="searchForm" class="search-bar">
+              <label class="field search-field">
+                <span class="sr-only">بحث</span>
+                <input id="searchInput" type="search" placeholder="اكتب كود العميل / الاسم / الهاتف..." />
+              </label>
+              <button type="submit" class="btn btn-primary" id="searchBtn">بحث</button>
+            </form>
+            <div id="searchMessage" class="message" aria-live="polite"></div>
+            <div id="searchResults" class="results-list"></div>
+          </section>
+
+          <section id="customerSection" class="card dashboard-card">
+            <div class="section-head row-between">
+              <div class="section-title-wrap">
+                <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
+                <div>
+                  <p class="section-kicker">الخطوة 2 · مراجعة البيانات</p>
+                  <h2>بيانات العميل</h2>
+                  <p class="muted">بيانات قاعدة العملاء للقراءة فقط، وتُجلب حسب صلاحيتك.</p>
+                </div>
+              </div>
+              <div id="selectedCustomerBadge" class="status-pill status-neutral">لم يتم اختيار عميل</div>
+            </div>
+
+            <div class="customer-grid">
+              <div class="info-item highlight balance-highlight"><span class="label">Balance · مديونية العميل بالسيستم</span><div id="c_balance" class="value">-</div></div>
+              <div class="info-item"><span class="label">Account · كود العميل</span><div id="c_account" class="value">-</div></div>
+              <div class="info-item"><span class="label">Name · اسم العميل</span><div id="c_name" class="value">-</div></div>
+              <div class="info-item"><span class="label">الاسم الموحد</span><div id="c_unifiedName" class="value">-</div></div>
+              <div class="info-item"><span class="label">Telephone</span><div id="c_telephone" class="value">-</div></div>
+              <div class="info-item"><span class="label">Warehouse Group</span><div id="c_warehouseGroup" class="value">-</div></div>
+              <div class="info-item"><span class="label">Account status</span><div id="c_accountStatus" class="value">-</div></div>
+              <div class="info-item"><span class="label">Worker Name</span><div id="c_workerName" class="value">-</div></div>
+              <div class="info-item"><span class="label">Worker</span><div id="c_worker" class="value">-</div></div>
+              <div class="info-item"><span class="label">Customer group</span><div id="c_customerGroup" class="value">-</div></div>
+              <div class="info-item"><span class="label">Segment</span><div id="c_segment" class="value">-</div></div>
+              <div class="info-item"><span class="label">Company chain</span><div id="c_companyChain" class="value">-</div></div>
+              <div class="info-item"><span class="label">Payment schedule</span><div id="c_paymentSchedule" class="value">-</div></div>
+              <div class="info-item"><span class="label">Credit limit · الحد الائتماني</span><div id="c_creditLimit" class="value">-</div></div>
+              <div class="info-item"><span class="label">Eligible credit limit · قيمة الضمان</span><div id="c_eligibleCreditLimit" class="value">-</div></div>
+              <div class="info-item"><span class="label">ID number</span><div id="c_idNumber" class="value">-</div></div>
+            </div>
+          </section>
+
+          <section id="matchSection" class="card dashboard-card">
+            <div class="section-head">
+              <div class="section-title-wrap">
+                <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg></span>
+                <div>
+                  <p class="section-kicker">الخطوة 3 · التسجيل</p>
+                  <h2>نموذج المطابقة</h2>
+                  <p class="muted">كل حفظ ينشئ سجلًا جديدًا. الفرق وحالة المطابقة يُحسبان تلقائيًا.</p>
+                </div>
+              </div>
+            </div>
+
+            <form id="matchForm" class="form-grid" novalidate>
+              <div class="subsection-title full-width">بيانات المطابقة الأساسية</div>
+
+              <label class="field">
+                <span>القائم بالمطابقة <span class="req">*</span></span>
+                <input id="m_performedBy" type="text" readonly class="readonly-input" />
+              </label>
+
+              <label class="field">
+                <span>تاريخ/وقت المطابقة</span>
+                <input id="m_matchDate" type="datetime-local" />
+                <small class="hint">لو لم تعدّله يدويًا، سيُستخدم وقت الحفظ الحالي تلقائيًا.</small>
+              </label>
+
+              <label class="field">
+                <span>العنوان الحالي (من الواقع/العميل)</span>
+                <input id="m_currentAddress" type="text" placeholder="اكتب العنوان الحالي" />
+              </label>
+
+              <label class="field">
+                <span>العنوان الصحيح (حسب المراجعة)</span>
+                <input id="m_correctAddress" type="text" placeholder="اكتب العنوان الصحيح إن اختلف" />
+              </label>
+
+              <div class="calculation-panel full-width">
+                <div class="calculation-head">
+                  <strong>حساب المطابقة</strong>
+                  <span>الفرق = مديونية النظام − رصيد دفاتر العميل</span>
+                </div>
+                <div class="calculation-grid">
+                  <label class="field">
+                    <span>مديونية العميل بالسيستم (Balance) <span class="req">*</span></span>
+                    <input id="m_systemBalance" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required />
+                    <small class="hint">تُعبأ تلقائيًا من الشيت ويمكن تعديلها إذا لزم.</small>
+                  </label>
+
+                  <label class="field">
+                    <span>رصيد الشركة لدى دفاتر العميل <span class="req">*</span></span>
+                    <input id="m_customerBooksBalance" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required />
+                  </label>
+
+                  <label class="field result-field">
+                    <span>الفرق (تلقائي)</span>
+                    <input id="m_difference" type="text" readonly class="readonly-input" placeholder="يُحسب تلقائيًا" />
+                  </label>
+
+                  <label class="field result-field">
+                    <span>حالة المطابقة (تلقائي)</span>
+                    <input id="m_matchStatus" type="text" readonly class="readonly-input" placeholder="تُحسب تلقائيًا" />
+                    <small class="hint">مطابق عندما يكون الفرق أكبر من -1 وأقل من 1</small>
+                  </label>
+                </div>
+                <label class="field">
+                  <span>سبب تعديل مديونية النظام</span>
+                  <input id="m_systemBalanceEditReason" type="text" placeholder="مطلوب فقط إذا غيّرت مديونية النظام عن قيمة الشيت" />
+                  <small class="hint">سيتم حفظ قيمة الشيت الأصلية والقيمة المعدّلة وسبب التعديل للمراجعة.</small>
+                </label>
+              </div>
+
+              <div class="subsection-title full-width">بيانات إضافية من الورقة</div>
+
+              <label class="field">
+                <span>وصف الضمان</span>
+                <input id="m_guaranteeDescription" type="text" placeholder="وصف الضمان" />
+              </label>
+
+              <label class="field">
+                <span>قيمة آخر فاتورة</span>
+                <input id="m_lastInvoiceValue" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
+              </label>
+
+              <label class="field">
+                <span>تاريخ آخر فاتورة</span>
+                <input id="m_lastInvoiceDate" type="date" />
+              </label>
+
+              <label class="field">
+                <span>أرقام واتس المعرض للمتابعة</span>
+                <input id="m_whatsappNumbers" type="text" placeholder="مثال: 0100..., 0111..." />
+              </label>
+
+              <label class="field">
+                <span>قيمة مسحوبات العميل</span>
+                <input id="m_withdrawalsValue" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
+              </label>
+
+              <label class="field">
+                <span>قيمة متحصلات العميل</span>
+                <input id="m_collectionsValue" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
+              </label>
+
+              <label class="field">
+                <span>هل يستلم إذن قبض من المندوب؟</span>
+                <select id="m_receivedReceiptFromRep">
+                  <option value="">غير محدد</option>
+                  <option value="نعم">نعم</option>
+                  <option value="لا">لا</option>
+                </select>
+              </label>
+
+              <label class="field">
+                <span>هل يستلم فاتورة سيستم من المندوب؟</span>
+                <select id="m_receivedSystemInvoiceFromRep">
+                  <option value="">غير محدد</option>
+                  <option value="نعم">نعم</option>
+                  <option value="لا">لا</option>
+                </select>
+              </label>
+
+              <label class="field full-width">
+                <span>ملاحظات العميل</span>
+                <textarea id="m_customerNotes" rows="3" placeholder="ملاحظات العميل"></textarea>
+              </label>
+
+              <label class="field full-width">
+                <span>مشاكل خاصة بالعميل</span>
+                <textarea id="m_customerIssues" rows="3" placeholder="مشاكل خاصة بالعميل"></textarea>
+              </label>
+
+              <label class="field full-width">
+                <span>ملاحظات المطابقة <span class="req">*</span></span>
+                <textarea id="m_matchNotes" rows="4" placeholder="اكتب نتيجة المراجعة والملاحظات التي تم رصدها" required></textarea>
+              </label>
+
+              <div class="form-actions full-width sticky-actions">
+                <button type="button" id="resetMatchBtn" class="btn btn-secondary">تفريغ النموذج</button>
+                <button type="submit" id="saveMatchBtn" class="btn btn-primary">حفظ المطابقة</button>
+              </div>
+            </form>
+            <div id="saveMessage" class="message" aria-live="polite"></div>
+          </section>
         </section>
+      </main>
 
-        <section class="card">
-          <div class="section-head row-between">
-            <div>
-              <p class="section-kicker">2) بيانات العميل</p>
-              <h2>بيانات من قاعدة العملاء (قراءة فقط)</h2>
-              <p class="muted">يتم جلب البيانات من تبويب <code>قاعده عملاء الشركه</code> حسب صلاحيتك.</p>
-            </div>
-            <div id="selectedCustomerBadge" class="status-pill status-neutral">لم يتم اختيار عميل</div>
-          </div>
-
-          <div class="customer-grid">
-            <div class="info-item"><span class="label">Account (كود العميل)</span><div id="c_account" class="value">-</div></div>
-            <div class="info-item"><span class="label">Name (اسم العميل)</span><div id="c_name" class="value">-</div></div>
-            <div class="info-item"><span class="label">الاسم الموحد</span><div id="c_unifiedName" class="value">-</div></div>
-            <div class="info-item"><span class="label">Telephone</span><div id="c_telephone" class="value">-</div></div>
-            <div class="info-item"><span class="label">Warehouse Group</span><div id="c_warehouseGroup" class="value">-</div></div>
-            <div class="info-item"><span class="label">Account status</span><div id="c_accountStatus" class="value">-</div></div>
-            <div class="info-item"><span class="label">Worker Name</span><div id="c_workerName" class="value">-</div></div>
-            <div class="info-item"><span class="label">Worker</span><div id="c_worker" class="value">-</div></div>
-            <div class="info-item"><span class="label">Customer group</span><div id="c_customerGroup" class="value">-</div></div>
-            <div class="info-item"><span class="label">Segment</span><div id="c_segment" class="value">-</div></div>
-            <div class="info-item"><span class="label">Company chain</span><div id="c_companyChain" class="value">-</div></div>
-            <div class="info-item"><span class="label">Payment schedule</span><div id="c_paymentSchedule" class="value">-</div></div>
-            <div class="info-item highlight"><span class="label">Balance (مديونية العميل بالسيستم)</span><div id="c_balance" class="value">-</div></div>
-            <div class="info-item"><span class="label">Credit limit (الحد الائتماني)</span><div id="c_creditLimit" class="value">-</div></div>
-            <div class="info-item"><span class="label">Eligible credit limit (قيمة الضمان)</span><div id="c_eligibleCreditLimit" class="value">-</div></div>
-            <div class="info-item"><span class="label">ID number</span><div id="c_idNumber" class="value">-</div></div>
-          </div>
-        </section>
-
-        <section class="card">
-          <div class="section-head">
-            <div>
-              <p class="section-kicker">3) نموذج المطابقة</p>
-              <h2>تسجيل بيانات المطابقة (يحفظ سجل جديد)</h2>
-              <p class="muted">الحقول المحسوبة تلقائيًا: الفرق وحالة المطابقة. الحقل الإلزامي: ملاحظات المطابقة + رصيد دفاتر العميل.</p>
-            </div>
-          </div>
-
-          <form id="matchForm" class="form-grid" novalidate>
-            <div class="subsection-title full-width">بيانات المطابقة الأساسية</div>
-
-            <label class="field">
-              <span>القائم بالمطابقة <span class="req">*</span></span>
-              <input id="m_performedBy" type="text" readonly class="readonly-input" />
-            </label>
-
-            <label class="field">
-              <span>تاريخ/وقت المطابقة</span>
-              <input id="m_matchDate" type="datetime-local" />
-              <small class="hint">لو لم تعدّله يدويًا، سيُستخدم وقت الحفظ الحالي تلقائيًا.</small>
-            </label>
-
-            <label class="field">
-              <span>العنوان الحالي (من الواقع/العميل)</span>
-              <input id="m_currentAddress" type="text" placeholder="اكتب العنوان الحالي" />
-            </label>
-
-            <label class="field">
-              <span>العنوان الصحيح (حسب المراجعة)</span>
-              <input id="m_correctAddress" type="text" placeholder="اكتب العنوان الصحيح إن اختلف" />
-            </label>
-
-            <label class="field">
-              <span>مديونية العميل بالسيستم (Balance) <span class="req">*</span></span>
-              <input id="m_systemBalance" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required />
-              <small class="hint">تُعبأ تلقائيًا من الشيت ويمكن تعديلها إذا لزم.</small>
-            </label>
-
-            <label class="field full-width">
-              <span>سبب تعديل مديونية النظام</span>
-              <input id="m_systemBalanceEditReason" type="text" placeholder="مطلوب فقط إذا غيّرت مديونية النظام عن قيمة الشيت" />
-              <small class="hint">سيتم حفظ قيمة الشيت الأصلية والقيمة المعدّلة وسبب التعديل للمراجعة.</small>
-            </label>
-
-            <label class="field">
-              <span>رصيد الشركة لدى دفاتر العميل <span class="req">*</span></span>
-              <input id="m_customerBooksBalance" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" required />
-            </label>
-
-            <label class="field">
-              <span>الفرق (تلقائي)</span>
-              <input id="m_difference" type="text" readonly class="readonly-input" placeholder="يُحسب تلقائيًا" />
-              <small class="hint">المعادلة: مديونية النظام - رصيد دفاتر العميل</small>
-            </label>
-
-            <label class="field">
-              <span>حالة المطابقة (تلقائي)</span>
-              <input id="m_matchStatus" type="text" readonly class="readonly-input" placeholder="تُحسب تلقائيًا" />
-              <small class="hint">مطابق عندما يكون الفرق أكبر من -1 وأقل من 1</small>
-            </label>
-
-            <div class="subsection-title full-width">بيانات إضافية من الورقة</div>
-
-            <label class="field">
-              <span>وصف الضمان</span>
-              <input id="m_guaranteeDescription" type="text" placeholder="وصف الضمان" />
-            </label>
-
-            <label class="field">
-              <span>قيمة آخر فاتورة</span>
-              <input id="m_lastInvoiceValue" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
-            </label>
-
-            <label class="field">
-              <span>تاريخ آخر فاتورة</span>
-              <input id="m_lastInvoiceDate" type="date" />
-            </label>
-
-            <label class="field">
-              <span>أرقام واتس المعرض للمتابعة</span>
-              <input id="m_whatsappNumbers" type="text" placeholder="مثال: 0100..., 0111..." />
-            </label>
-
-            <label class="field">
-              <span>قيمة مسحوبات العميل</span>
-              <input id="m_withdrawalsValue" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
-            </label>
-
-            <label class="field">
-              <span>قيمة متحصلات العميل</span>
-              <input id="m_collectionsValue" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
-            </label>
-
-            <label class="field">
-              <span>هل يستلم إذن قبض من المندوب؟</span>
-              <select id="m_receivedReceiptFromRep">
-                <option value="">غير محدد</option>
-                <option value="نعم">نعم</option>
-                <option value="لا">لا</option>
-              </select>
-            </label>
-
-            <label class="field">
-              <span>هل يستلم فاتورة سيستم من المندوب؟</span>
-              <select id="m_receivedSystemInvoiceFromRep">
-                <option value="">غير محدد</option>
-                <option value="نعم">نعم</option>
-                <option value="لا">لا</option>
-              </select>
-            </label>
-
-            <label class="field full-width">
-              <span>ملاحظات العميل</span>
-              <textarea id="m_customerNotes" rows="3" placeholder="ملاحظات العميل"></textarea>
-            </label>
-
-            <label class="field full-width">
-              <span>مشاكل خاصة بالعميل</span>
-              <textarea id="m_customerIssues" rows="3" placeholder="مشاكل خاصة بالعميل"></textarea>
-            </label>
-
-            <label class="field full-width">
-              <span>ملاحظات المطابقة <span class="req">*</span></span>
-              <textarea id="m_matchNotes" rows="4" placeholder="اكتب نتيجة المراجعة والملاحظات التي تم رصدها" required></textarea>
-            </label>
-
-            <div class="form-actions full-width sticky-actions">
-              <button type="button" id="resetMatchBtn" class="btn btn-secondary">تفريغ النموذج</button>
-              <button type="submit" id="saveMatchBtn" class="btn btn-primary">حفظ المطابقة</button>
-            </div>
-          </form>
-          <div id="saveMessage" class="message" aria-live="polite"></div>
-        </section>
-      </section>
-    </main>
-
-    <footer class="footer">
-      <p>CSMatching MVP — GitHub Pages + Google Sheets + Apps Script</p>
-    </footer>
+      <footer class="footer">
+        <p>CSMatching Dashboard · GitHub Pages + Google Sheets + Apps Script</p>
+      </footer>
+    </div>
   </div>
 
   <script src="js/api.js"></script>

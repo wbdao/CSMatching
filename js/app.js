@@ -212,6 +212,7 @@
 
   function showLoggedIn(session) {
     const user = session?.user || {};
+    document.body.classList.add("is-authenticated");
     els.loginSection.classList.add("hidden");
     els.appSection.classList.remove("hidden");
     els.sessionBadge.classList.remove("hidden");
@@ -226,6 +227,7 @@
   }
 
   function showLoggedOut() {
+    document.body.classList.remove("is-authenticated");
     els.loginSection.classList.remove("hidden");
     els.appSection.classList.add("hidden");
     els.sessionBadge.classList.add("hidden");
