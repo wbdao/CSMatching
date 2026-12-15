@@ -979,7 +979,15 @@
       if (requestSeq !== state.worklistRequestSeq) return;
       state.worklistTotal = Number(res.total) || 0;
       renderCustomerWorklist(res);
-      clearMessage(els.worklistMessage);
+      if (!res.filterOptions) {
+        showMessage(
+          els.worklistMessage,
+          "الفلاتر تحتاج أحدث نسخة من Apps Script: انسخ Code.gs الجديد وانشر New version ثم حدّث الصفحة.",
+          "warn"
+        );
+      } else {
+        clearMessage(els.worklistMessage);
+      }
     } catch (err) {
       if (requestSeq !== state.worklistRequestSeq) return;
       els.worklistList.innerHTML = "";

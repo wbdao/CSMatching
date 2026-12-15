@@ -876,6 +876,20 @@ function updateUserLastLogin_(usersSheet, usernameLower) {
  * Customers (read-only)
  * ========================= */
 
+function findHeaderIndex_(headers, wantedHeader) {
+  const wanted = normalizeHeader_(wantedHeader);
+  let index = headers.indexOf(wanted);
+  if (index !== -1) return index;
+  // Tolerate header spelling variants in the customer database such as
+  // "CustomerGroup", "Customer-Group" or extra spaces/underscores.
+  const compact = (value) => normalizeHeader_(value).replace(/_/g, "");
+  const wantedCompact = compact(wantedHeader);
+  for (let i = 0; i < headers.length; i++) {
+    if (compact(headers[i]) === wantedCompact) return i;
+  }
+  return -1;
+}
+
 function getCustomerSheetLayout_() {
   const sheet = getCustomersSheet_();
   const lastRow = sheet.getLastRow();
@@ -885,7 +899,7 @@ function getCustomerSheetLayout_() {
     : [];
   const columnIndex = {};
   Object.keys(CUSTOMER_COLUMNS).forEach((field) => {
-    columnIndex[field] = headers.indexOf(normalizeHeader_(CUSTOMER_COLUMNS[field]));
+    columnIndex[field] = findHeaderIndex_(headers, CUSTOMER_COLUMNS[field]);
   });
   return { sheet: sheet, lastRow: lastRow, lastColumn: lastColumn, columnIndex: columnIndex };
 }
@@ -1209,7 +1223,7 @@ function readSheetColumns_(sheet, wantedHeaders) {
     .map((h) => normalizeHeader_(h));
   const columns = wantedHeaders.map((header) => ({
     header: normalizeHeader_(header),
-    index: headers.indexOf(normalizeHeader_(header)),
+    index: findHeaderIndex_(headers, header),
   }));
   const columnValues = columns.map((col) => {
     if (col.index === -1) return null;
@@ -1238,7 +1252,7 @@ function readSheetColumnArrays_(sheet, wantedHeaders) {
   const columns = {};
   wantedHeaders.forEach((header) => {
     const key = normalizeHeader_(header);
-    const index = headers.indexOf(key);
+    const index = findHeaderIndex_(headers, header);
     columns[key] = index === -1 ? null
       : sheet.getRange(2, index + 1, lastRow - 1, 1).getValues();
   });
