@@ -50,6 +50,7 @@
     els.logoutBtn = document.getElementById("logoutBtn");
     els.currentUserName = document.getElementById("currentUserName");
     els.currentUserGroups = document.getElementById("currentUserGroups");
+    els.currentUserRole = document.getElementById("currentUserRole");
     els.sessionBadge = document.getElementById("sessionBadge");
     els.sessionBadgeText = document.getElementById("sessionBadgeText");
     els.pageTitle = document.getElementById("pageTitle");
@@ -434,7 +435,16 @@
   function updateCurrentUserHeader(user) {
     els.sessionBadgeText.textContent = `مسجل الدخول: ${user.displayName || user.username || "-"}`;
     els.currentUserName.textContent = user.displayName || user.username || "-";
-    els.currentUserGroups.textContent = formatWarehouseGroups(user.warehouseGroups);
+    const groups = Array.isArray(user.warehouseGroups)
+      ? user.warehouseGroups.filter(Boolean)
+      : String(user.warehouseGroups || "").split(",").map((g) => g.trim()).filter(Boolean);
+    els.currentUserGroups.textContent = groups.length
+      ? `${groups.length} مجموعة مخزن`
+      : "لا توجد مجموعات";
+    els.currentUserGroups.title = formatWarehouseGroups(user.warehouseGroups);
+    const role = String(user.role || "matcher").toLowerCase();
+    els.currentUserRole.textContent = role === "admin" ? "أدمن"
+      : role === "supervisor" ? "مشرف" : "محاسب";
   }
 
   function showLoggedOut() {
