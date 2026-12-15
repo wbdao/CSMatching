@@ -400,6 +400,7 @@
       }
     }
     clearSession();
+    clearAppCache();
     state.session = null;
     state.selectedCustomer = null;
     state.pendingSaveRequestId = "";
@@ -446,6 +447,20 @@
       closeUserPasswordPanel();
     }
     showView(viewFromHash(), false);
+    prefetchAppData();
+  }
+
+  function prefetchAppData() {
+    const run = () => {
+      loadDashboardMetrics(false);
+      loadCustomerWorklist(false);
+      loadMatchHistory(false);
+    };
+    if ("requestIdleCallback" in window) {
+      window.requestIdleCallback(run, { timeout: 3000 });
+    } else {
+      window.setTimeout(run, 600);
+    }
   }
 
   function updateCurrentUserHeader(user) {
@@ -897,11 +912,54 @@
     }
   }
 
+  // --- Safe local cache (short TTL, per user, cleared on logout) ---
+  const CACHE_PREFIX = "csmatching.cache.v1.";
+  const CACHE_TTL_MS = 2 * 60 * 1000;
+  const FILTER_OPTIONS_TTL_MS = 24 * 60 * 60 * 1000;
+
+  function cacheKey(name) {
+    const username = state.session?.user?.username || "anon";
+    return CACHE_PREFIX + username + "." + name;
+  }
+
+  function readCache(name, ttlMs) {
+    try {
+      const raw = localStorage.getItem(cacheKey(name));
+      if (!raw) return null;
+      const entry = JSON.parse(raw);
+      if (!entry || typeof entry.savedAt !== "number") return null;
+      return { data: entry.data, fresh: Date.now() - entry.savedAt < ttlMs };
+    } catch (err) {
+      return null;
+    }
+  }
+
+  function writeCache(name, data) {
+    try {
+      localStorage.setItem(cacheKey(name),
+        JSON.stringify({ savedAt: Date.now(), data: data }));
+    } catch (err) { /* storage full/unavailable: cache is best-effort */ }
+  }
+
+  function clearAppCache() {
+    try {
+      Object.keys(localStorage)
+        .filter((key) => key.startsWith(CACHE_PREFIX))
+        .forEach((key) => localStorage.removeItem(key));
+    } catch (err) {}
+  }
+
   async function loadDashboardMetrics(showLoading) {
     if (!ensureSession()) return;
+    const cached = readCache("metrics", CACHE_TTL_MS);
+    if (cached) {
+      renderDashboardMetrics(cached.data);
+      if (cached.fresh && !showLoading) return;
+    }
     setBusy(els.refreshMetricsBtn, true, "جارٍ التحديث...");
     try {
       const res = await api.dashboardMetrics();
+      writeCache("metrics", res);
       renderDashboardMetrics(res);
       clearMessage(els.metricsMessage);
     } catch (err) {
@@ -959,9 +1017,7 @@
     if (showLoading) {
       els.worklistList.innerHTML = '<div class="empty-state">جارٍ تجهيز قائمة العمل...</div>';
     }
-    setBusy(els.worklistSearchBtn, true, "جارٍ التحديث...");
-    try {
-      const res = await api.customerWorklist({
+    const payload = {
         q: els.worklistSearch.value.trim(),
         warehouseGroup: els.worklistWarehouseGroup.value,
         customerGroup: els.worklistCustomerGroup.value,
@@ -975,7 +1031,22 @@
         overdueDays: Number(els.worklistOverdueDays.value) || 30,
         limit: state.worklistLimit,
         offset: state.worklistOffset,
-      });
+    };
+    const cacheName = "worklist." + JSON.stringify(payload);
+    const cached = readCache(cacheName, CACHE_TTL_MS);
+    if (cached) {
+      state.worklistTotal = Number(cached.data.total) || 0;
+      renderCustomerWorklist(cached.data);
+      if (cached.fresh && !showLoading) return;
+    } else {
+      const cachedOptions = readCache("worklistFilterOptions", FILTER_OPTIONS_TTL_MS);
+      if (cachedOptions) fillWorklistFilterOptions(cachedOptions.data);
+    }
+    setBusy(els.worklistSearchBtn, true, "جارٍ التحديث...");
+    try {
+      const res = await api.customerWorklist(payload);
+      writeCache(cacheName, res);
+      if (res.filterOptions) writeCache("worklistFilterOptions", res.filterOptions);
       if (requestSeq !== state.worklistRequestSeq) return;
       state.worklistTotal = Number(res.total) || 0;
       renderCustomerWorklist(res);
@@ -1161,9 +1232,18 @@
     if (showLoading) {
       els.historyList.innerHTML = '<div class="empty-state">جارٍ تحميل سجل المطابقات...</div>';
     }
+    const payload = historyFiltersPayload(false);
+    const cacheName = "history." + JSON.stringify(payload);
+    const cached = readCache(cacheName, CACHE_TTL_MS);
+    if (cached) {
+      state.historyTotal = Number(cached.data.total) || 0;
+      renderMatchHistory(Array.isArray(cached.data.items) ? cached.data.items : []);
+      if (cached.fresh && !showLoading) return;
+    }
     setBusy(els.historySearchBtn, true, "جارٍ البحث...");
     try {
-      const res = await api.listMatches(historyFiltersPayload(false));
+      const res = await api.listMatches(payload);
+      writeCache(cacheName, res);
       if (requestSeq !== state.historyRequestSeq) return;
       state.historyTotal = Number(res.total) || 0;
       renderMatchHistory(Array.isArray(res.items) ? res.items : []);
