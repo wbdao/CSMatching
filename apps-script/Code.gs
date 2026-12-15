@@ -465,7 +465,15 @@ function requireAdminUser_(user) {
 }
 
 function normalizeRole_(role) {
-  return normalizeString_(role).toLowerCase() === "admin" ? "admin" : "matcher";
+  const normalized = normalizeString_(role).toLowerCase();
+  if (normalized === "admin") return "admin";
+  if (normalized === "supervisor") return "supervisor";
+  return "matcher";
+}
+
+function canViewAllMatches_(user) {
+  const role = normalizeRole_(user && user.role);
+  return role === "admin" || role === "supervisor";
 }
 
 function validateManagedUsername_(value) {
@@ -520,8 +528,11 @@ function validateManagedWarehouseGroups_(value) {
 
 function validateManagedRole_(value) {
   const role = normalizeString_(value).toLowerCase();
-  if (role !== "admin" && role !== "matcher") {
-    throw httpError_("الدور يجب أن يكون admin أو matcher.", 400);
+  if (role === "admin") {
+    throw httpError_("لا يمكن إنشاء أو تعيين أدمن آخر؛ الأدوار المتاحة هي محاسب أو مشرف فقط.", 400);
+  }
+  if (role !== "supervisor" && role !== "matcher") {
+    throw httpError_("الدور يجب أن يكون محاسبًا (matcher) أو مشرفًا (supervisor).", 400);
   }
   return role;
 }
@@ -615,8 +626,9 @@ function withUserManagementLock_(callback) {
 function adminListUsers_() {
   const sheet = getUsersSheetForAdmin_();
   const users = readManagedUsers_(sheet).map((entry) => entry.user);
+  const roleRank = { admin: 0, supervisor: 1, matcher: 2 };
   users.sort((a, b) => {
-    if (a.role !== b.role) return a.role === "admin" ? -1 : 1;
+    if (a.role !== b.role) return (roleRank[a.role] ?? 2) - (roleRank[b.role] ?? 2);
     if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
     return a.displayName.localeCompare(b.displayName, "ar");
   });
@@ -669,7 +681,7 @@ function adminUpdateUser_(req, actor) {
   const username = validateManagedUsername_(input.username);
   const displayName = validateManagedDisplayName_(input.displayName || input.display_name);
   const warehouseGroups = validateManagedWarehouseGroups_(input.warehouseGroups || input.warehouse_groups);
-  const role = validateManagedRole_(input.role || "matcher");
+  const requestedRole = normalizeString_(input.role || "matcher").toLowerCase();
   const isActive = parseBooleanLike_(input.isActive != null ? input.isActive : input.is_active, false);
 
   return withUserManagementLock_(function () {
@@ -677,6 +689,11 @@ function adminUpdateUser_(req, actor) {
     const entries = readManagedUsers_(sheet);
     const targetEntry = findManagedUser_(entries, username);
     if (!targetEntry) throw httpError_("المستخدم غير موجود.", 404);
+    // The existing main admin keeps the admin role; no other account can
+    // be promoted to admin. New/edited accounts are accountant or supervisor.
+    const role = targetEntry.user.role === "admin" && requestedRole === "admin"
+      ? "admin"
+      : validateManagedRole_(requestedRole);
 
     const removesAdminAccess = assertManagedUserChangeAllowed_(
       actor, targetEntry.user, role, isActive, false
@@ -1258,7 +1275,7 @@ function publicMatchRecord_(row) {
 }
 
 function listMatches_(req, user) {
-  const isAdmin = normalizeRole_(user.role) === "admin";
+  const isAdmin = canViewAllMatches_(user);
   const exportMode = parseBooleanLike_(req.export, false);
   const limit = Math.min(Math.max(Number(req.limit) || 50, 1), exportMode ? 1000 : 100);
   const offset = Math.max(Number(req.offset) || 0, 0);
@@ -1306,7 +1323,7 @@ function listMatches_(req, user) {
 }
 
 function dashboardMetrics_(user) {
-  const isAdmin = normalizeRole_(user.role) === "admin";
+  const isAdmin = canViewAllMatches_(user);
   const sheet = getAppSheet_(CONFIG.MATCH_LOG_SHEET_NAME);
   ensureSheetHeaders_(sheet, MATCH_LOG_HEADERS);
   const data = readSheetColumnArrays_(sheet, [

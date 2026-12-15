@@ -540,7 +540,7 @@
     const users = state.managedUsers || [];
     els.usersTotalStat.textContent = String(users.length);
     els.usersActiveStat.textContent = String(users.filter((u) => u.isActive).length);
-    els.usersAdminStat.textContent = String(users.filter((u) => u.role === "admin").length);
+    els.usersAdminStat.textContent = String(users.filter((u) => u.role === "supervisor").length);
     els.usersInactiveStat.textContent = String(users.filter((u) => !u.isActive).length);
 
     const query = els.userAdminSearch.value.trim().toLowerCase();
@@ -549,14 +549,15 @@
     const filtered = users.filter((user) => {
       if (filter === "active" && !user.isActive) return false;
       if (filter === "inactive" && user.isActive) return false;
-      if (filter === "admin" && user.role !== "admin") return false;
-      if (filter === "matcher" && user.role === "admin") return false;
+      if (filter === "supervisor" && user.role !== "supervisor") return false;
+      if (filter === "matcher" && user.role !== "matcher") return false;
       if (!query) return true;
       const haystack = [
         user.username,
         user.displayName,
         formatWarehouseGroups(user.warehouseGroups),
-        user.role === "admin" ? "أدمن admin" : "قائم بالمطابقة matcher",
+        user.role === "admin" ? "أدمن admin"
+          : user.role === "supervisor" ? "مشرف supervisor" : "محاسب matcher",
       ].join(" ").toLowerCase();
       return haystack.includes(query);
     });
@@ -572,7 +573,9 @@
       const initial = escapeHtml(String(user.displayName || username || "?").trim().charAt(0) || "?");
       const roleBadge = user.role === "admin"
         ? '<span class="user-badge badge-admin">أدمن</span>'
-        : '<span class="user-badge badge-matcher">قائم بالمطابقة</span>';
+        : user.role === "supervisor"
+          ? '<span class="user-badge badge-supervisor">مشرف</span>'
+          : '<span class="user-badge badge-matcher">محاسب</span>';
       const activeBadge = user.isActive
         ? '<span class="user-badge badge-active">مفعّل</span>'
         : '<span class="user-badge badge-inactive">موقوف</span>';
@@ -644,6 +647,8 @@
     els.u_username.readOnly = false;
     els.u_passwordField.classList.remove("hidden");
     els.u_password.required = true;
+    els.u_role.disabled = false;
+    document.getElementById("u_roleAdminOption").hidden = true;
     els.u_role.value = "matcher";
     els.u_isActive.value = "true";
     els.saveUserBtn.textContent = "إنشاء المستخدم";
@@ -666,7 +671,16 @@
     els.u_warehouseGroups.value = Array.isArray(user.warehouseGroups)
       ? user.warehouseGroups.join(",")
       : String(user.warehouseGroups || "");
-    els.u_role.value = user.role === "admin" ? "admin" : "matcher";
+    const adminOption = document.getElementById("u_roleAdminOption");
+    if (user.role === "admin") {
+      adminOption.hidden = false;
+      els.u_role.value = "admin";
+      els.u_role.disabled = true;
+    } else {
+      adminOption.hidden = true;
+      els.u_role.disabled = false;
+      els.u_role.value = user.role === "supervisor" ? "supervisor" : "matcher";
+    }
     els.u_isActive.value = user.isActive ? "true" : "false";
     els.saveUserBtn.textContent = "حفظ التعديلات";
     closeUserPasswordPanel();
