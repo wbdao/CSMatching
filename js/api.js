@@ -120,6 +120,18 @@ const api = {
   saveMatch(match) {
     return apiPost("saveMatch", { match });
   },
+  dashboardMetrics() {
+    return apiPost("dashboardMetrics");
+  },
+  customerWorklist(filters = {}) {
+    return apiPost("customerWorklist", filters);
+  },
+  listMatches(filters = {}) {
+    return apiPost("listMatches", filters);
+  },
+  adminListAuditLog(filters = {}) {
+    return apiPost("adminListAuditLog", filters);
+  },
   adminListUsers() {
     return apiPost("adminListUsers");
   },

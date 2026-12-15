@@ -13,6 +13,19 @@
     editingUsername: "",
     usersRequestSeq: 0,
     activeView: "overview",
+    historyOffset: 0,
+    historyTotal: 0,
+    historyLimit: 50,
+    historyRequestSeq: 0,
+    worklistOffset: 0,
+    worklistTotal: 0,
+    worklistLimit: 50,
+    worklistRequestSeq: 0,
+    auditOffset: 0,
+    auditTotal: 0,
+    auditLimit: 50,
+    auditRequestSeq: 0,
+    deferredInstallPrompt: null,
   };
 
   const els = {};
@@ -97,6 +110,7 @@
 
     // User management (admin only)
     els.adminNavLink = document.getElementById("adminNavLink");
+    els.auditNavLink = document.getElementById("auditNavLink");
     els.usersSection = document.getElementById("usersSection");
     els.addUserBtn = document.getElementById("addUserBtn");
     els.refreshUsersBtn = document.getElementById("refreshUsersBtn");
@@ -127,6 +141,64 @@
     els.u_confirmPassword = document.getElementById("u_confirmPassword");
     els.cancelUserPasswordBtn = document.getElementById("cancelUserPasswordBtn");
     els.saveUserPasswordBtn = document.getElementById("saveUserPasswordBtn");
+
+    els.historyFilters = document.getElementById("historyFilters");
+    els.historySearch = document.getElementById("historySearch");
+    els.historyStatus = document.getElementById("historyStatus");
+    els.historyWarehouse = document.getElementById("historyWarehouse");
+    els.historyDateFrom = document.getElementById("historyDateFrom");
+    els.historyDateTo = document.getElementById("historyDateTo");
+    els.historySearchBtn = document.getElementById("historySearchBtn");
+    els.exportMatchesBtn = document.getElementById("exportMatchesBtn");
+    els.historyMessage = document.getElementById("historyMessage");
+    els.historyList = document.getElementById("historyList");
+    els.historyPrevBtn = document.getElementById("historyPrevBtn");
+    els.historyNextBtn = document.getElementById("historyNextBtn");
+    els.historyPageInfo = document.getElementById("historyPageInfo");
+    els.refreshMetricsBtn = document.getElementById("refreshMetricsBtn");
+    els.metricsMessage = document.getElementById("metricsMessage");
+    els.metricTotal = document.getElementById("metricTotal");
+    els.metricToday = document.getElementById("metricToday");
+    els.metricMonth = document.getElementById("metricMonth");
+    els.metricMatchRate = document.getElementById("metricMatchRate");
+    els.metricUnmatched = document.getElementById("metricUnmatched");
+    els.metricAvgDiff = document.getElementById("metricAvgDiff");
+    els.metricUniqueCustomers = document.getElementById("metricUniqueCustomers");
+    els.metricEdited = document.getElementById("metricEdited");
+    els.metricsLast7 = document.getElementById("metricsLast7");
+    els.metricsByWarehouse = document.getElementById("metricsByWarehouse");
+    els.metricsByUserCard = document.getElementById("metricsByUserCard");
+    els.metricsByUser = document.getElementById("metricsByUser");
+    els.worklistFilters = document.getElementById("worklistFilters");
+    els.worklistType = document.getElementById("worklistType");
+    els.worklistOverdueDays = document.getElementById("worklistOverdueDays");
+    els.worklistSearchBtn = document.getElementById("worklistSearchBtn");
+    els.worklistMessage = document.getElementById("worklistMessage");
+    els.worklistList = document.getElementById("worklistList");
+    els.worklistPrevBtn = document.getElementById("worklistPrevBtn");
+    els.worklistNextBtn = document.getElementById("worklistNextBtn");
+    els.worklistPageInfo = document.getElementById("worklistPageInfo");
+    els.worklistTotalStat = document.getElementById("worklistTotalStat");
+    els.worklistNeverStat = document.getElementById("worklistNeverStat");
+    els.worklistOverdueStat = document.getElementById("worklistOverdueStat");
+    els.worklistUnmatchedStat = document.getElementById("worklistUnmatchedStat");
+    els.auditFilters = document.getElementById("auditFilters");
+    els.auditSearch = document.getElementById("auditSearch");
+    els.auditActionType = document.getElementById("auditActionType");
+    els.auditSearchBtn = document.getElementById("auditSearchBtn");
+    els.auditMessage = document.getElementById("auditMessage");
+    els.auditList = document.getElementById("auditList");
+    els.auditPrevBtn = document.getElementById("auditPrevBtn");
+    els.auditNextBtn = document.getElementById("auditNextBtn");
+    els.auditPageInfo = document.getElementById("auditPageInfo");
+    els.offlineBanner = document.getElementById("offlineBanner");
+    els.installAppBtn = document.getElementById("installAppBtn");
+    els.whatsappCustomerBtn = document.getElementById("whatsappCustomerBtn");
+    els.captureLocationBtn = document.getElementById("captureLocationBtn");
+    els.locationStatus = document.getElementById("locationStatus");
+    els.m_visitLatitude = document.getElementById("m_visitLatitude");
+    els.m_visitLongitude = document.getElementById("m_visitLongitude");
+    els.m_visitLocationAccuracy = document.getElementById("m_visitLocationAccuracy");
   }
 
   function bindEvents() {
@@ -145,7 +217,19 @@
     // is a new record, so it must not reuse the previous request id.
     els.matchForm.addEventListener("input", () => {
       state.pendingSaveRequestId = "";
+      saveMatchDraft();
     });
+    els.captureLocationBtn.addEventListener("click", captureVisitLocation);
+    els.installAppBtn.addEventListener("click", installApp);
+    window.addEventListener("online", updateConnectionStatus);
+    window.addEventListener("offline", updateConnectionStatus);
+    window.addEventListener("beforeinstallprompt", (e) => {
+      e.preventDefault();
+      state.deferredInstallPrompt = e;
+      els.installAppBtn.classList.remove("hidden");
+    });
+    updateConnectionStatus();
+    registerServiceWorker();
 
     els.addUserBtn.addEventListener("click", openCreateUserEditor);
     els.refreshUsersBtn.addEventListener("click", () => loadManagedUsers(true));
@@ -155,6 +239,47 @@
     els.cancelUserEditorBtn.addEventListener("click", closeUserEditor);
     els.userPasswordForm.addEventListener("submit", onResetManagedUserPasswordSubmit);
     els.cancelUserPasswordBtn.addEventListener("click", closeUserPasswordPanel);
+    els.historyFilters.addEventListener("submit", (e) => {
+      e.preventDefault();
+      state.historyOffset = 0;
+      loadMatchHistory(true);
+    });
+    els.historyPrevBtn.addEventListener("click", () => {
+      state.historyOffset = Math.max(0, state.historyOffset - state.historyLimit);
+      loadMatchHistory(true);
+    });
+    els.historyNextBtn.addEventListener("click", () => {
+      state.historyOffset += state.historyLimit;
+      loadMatchHistory(true);
+    });
+    els.exportMatchesBtn.addEventListener("click", exportMatchHistory);
+    els.refreshMetricsBtn.addEventListener("click", () => loadDashboardMetrics(true));
+    els.worklistFilters.addEventListener("submit", (e) => {
+      e.preventDefault();
+      state.worklistOffset = 0;
+      loadCustomerWorklist(true);
+    });
+    els.worklistPrevBtn.addEventListener("click", () => {
+      state.worklistOffset = Math.max(0, state.worklistOffset - state.worklistLimit);
+      loadCustomerWorklist(true);
+    });
+    els.worklistNextBtn.addEventListener("click", () => {
+      state.worklistOffset += state.worklistLimit;
+      loadCustomerWorklist(true);
+    });
+    els.auditFilters.addEventListener("submit", (e) => {
+      e.preventDefault();
+      state.auditOffset = 0;
+      loadAuditLog(true);
+    });
+    els.auditPrevBtn.addEventListener("click", () => {
+      state.auditOffset = Math.max(0, state.auditOffset - state.auditLimit);
+      loadAuditLog(true);
+    });
+    els.auditNextBtn.addEventListener("click", () => {
+      state.auditOffset += state.auditLimit;
+      loadAuditLog(true);
+    });
 
     document.querySelectorAll("[data-view-link]").forEach((link) => {
       link.addEventListener("click", (e) => {
@@ -294,6 +419,7 @@
 
     const isAdmin = isCurrentUserAdmin();
     els.adminNavLink.classList.toggle("hidden", !isAdmin);
+    els.auditNavLink.classList.toggle("hidden", !isAdmin);
     els.overviewUsersAction.classList.toggle("hidden", !isAdmin);
     if (!isAdmin) {
       state.managedUsers = [];
@@ -317,6 +443,7 @@
     els.sessionBadge.classList.add("hidden");
     els.sessionBadgeText.textContent = "غير مسجل الدخول";
     els.adminNavLink.classList.add("hidden");
+    els.auditNavLink.classList.add("hidden");
     els.overviewUsersAction.classList.add("hidden");
     state.activeView = "overview";
     document.querySelectorAll("[data-view-section]").forEach((section) => {
@@ -333,7 +460,10 @@
       searchSection: "search",
       customerSection: "customer",
       matchSection: "match",
+      worklistSection: "worklist",
+      historySection: "history",
       usersSection: "users",
+      auditSection: "audit",
     };
     return aliases[hash] || hash || "overview";
   }
@@ -344,10 +474,13 @@
       search: ["الخطوة 1 · البحث", "البحث عن عميل"],
       customer: ["الخطوة 2 · مراجعة البيانات", "بيانات العميل"],
       match: ["الخطوة 3 · التسجيل", "نموذج المطابقة"],
+      worklist: ["أولويات المتابعة", "قائمة عمل العملاء"],
+      history: ["المتابعة والتقارير", "سجل المطابقات"],
       users: ["إدارة النظام", "إدارة المستخدمين"],
+      audit: ["إدارة النظام", "سجل التدقيق"],
     };
     let nextView = titles[view] ? view : "overview";
-    if (nextView === "users" && !isCurrentUserAdmin()) nextView = "overview";
+    if ((nextView === "users" || nextView === "audit") && !isCurrentUserAdmin()) nextView = "overview";
     state.activeView = nextView;
 
     document.querySelectorAll("[data-view-section]").forEach((section) => {
@@ -365,6 +498,10 @@
     window.scrollTo({ top: 0, behavior: "smooth" });
 
     if (nextView === "users") loadManagedUsers(false);
+    if (nextView === "history") loadMatchHistory(false);
+    if (nextView === "worklist") loadCustomerWorklist(false);
+    if (nextView === "audit") loadAuditLog(false);
+    if (nextView === "overview" && state.session?.token) loadDashboardMetrics(false);
     if (nextView === "search") els.searchInput.focus();
   }
 
@@ -705,11 +842,329 @@
       els.m_performedBy.value = res.user.displayName || res.user.username || "";
       const isAdmin = isCurrentUserAdmin();
       els.adminNavLink.classList.toggle("hidden", !isAdmin);
+    els.auditNavLink.classList.toggle("hidden", !isAdmin);
       els.overviewUsersAction.classList.toggle("hidden", !isAdmin);
-      if (!isAdmin && state.activeView === "users") showView("overview");
+      if (!isAdmin && (state.activeView === "users" || state.activeView === "audit")) showView("overview");
     } catch (err) {
       // The admin operation already succeeded; a stale header can be
       // refreshed by reloading or signing in again.
+    }
+  }
+
+  async function loadDashboardMetrics(showLoading) {
+    if (!ensureSession()) return;
+    setBusy(els.refreshMetricsBtn, true, "جارٍ التحديث...");
+    try {
+      const res = await api.dashboardMetrics();
+      renderDashboardMetrics(res);
+      clearMessage(els.metricsMessage);
+    } catch (err) {
+      handleApiError(err, els.metricsMessage, "تعذر تحميل مؤشرات لوحة التحكم.");
+    } finally {
+      setBusy(els.refreshMetricsBtn, false, "تحديث المؤشرات");
+    }
+  }
+
+  function renderDashboardMetrics(res) {
+    const m = res.metrics || {};
+    els.metricTotal.textContent = formatNumber(m.total ?? 0);
+    els.metricToday.textContent = formatNumber(m.today ?? 0);
+    els.metricMonth.textContent = formatNumber(m.thisMonth ?? 0);
+    els.metricMatchRate.textContent = `${formatNumber(m.matchRate ?? 0)}%`;
+    els.metricUnmatched.textContent = formatNumber(m.unmatched ?? 0);
+    els.metricAvgDiff.textContent = formatNumber(m.averageAbsoluteDifference ?? 0);
+    els.metricUniqueCustomers.textContent = formatNumber(m.uniqueCustomers ?? 0);
+    els.metricEdited.textContent = formatNumber(m.editedBalances ?? 0);
+
+    const days = Array.isArray(res.last7Days) ? res.last7Days : [];
+    const maxDay = Math.max(1, ...days.map((d) => Number(d.count) || 0));
+    els.metricsLast7.innerHTML = days.map((day) => `
+      <div class="bar-item">
+        <strong>${escapeHtml(formatNumber(day.count ?? 0))}</strong>
+        <div class="bar-track"><div class="bar-fill" style="height:${Math.max(3, ((Number(day.count) || 0) / maxDay) * 100)}%"></div></div>
+        <span>${escapeHtml(day.label || "")}</span>
+      </div>
+    `).join("") || '<div class="empty-state">لا توجد بيانات.</div>';
+
+    const renderRanks = (items, labelKey) => {
+      if (!items.length) return '<div class="empty-state">لا توجد بيانات بعد.</div>';
+      const max = Math.max(1, ...items.map((item) => Number(item.total) || 0));
+      return items.map((item) => `
+        <div class="rank-row">
+          <div class="rank-row-head">
+            <strong>${escapeHtml(item[labelKey] || item.username || "-")}</strong>
+            <span>${escapeHtml(formatNumber(item.total ?? 0))} · مطابق ${escapeHtml(formatNumber(item.matched ?? 0))}</span>
+          </div>
+          <div class="rank-track"><div class="rank-fill" style="width:${((Number(item.total) || 0) / max) * 100}%"></div></div>
+        </div>
+      `).join("");
+    };
+    els.metricsByWarehouse.innerHTML = renderRanks(
+      Array.isArray(res.byWarehouse) ? res.byWarehouse : [], "name"
+    );
+    const byUser = Array.isArray(res.byUser) ? res.byUser : [];
+    els.metricsByUserCard.classList.toggle("hidden", !byUser.length);
+    els.metricsByUser.innerHTML = renderRanks(byUser, "name");
+  }
+
+  async function loadCustomerWorklist(showLoading) {
+    if (!ensureSession()) return;
+    const requestSeq = ++state.worklistRequestSeq;
+    if (showLoading) {
+      els.worklistList.innerHTML = '<div class="empty-state">جارٍ تجهيز قائمة العمل...</div>';
+    }
+    setBusy(els.worklistSearchBtn, true, "جارٍ التحديث...");
+    try {
+      const res = await api.customerWorklist({
+        type: els.worklistType.value,
+        overdueDays: Number(els.worklistOverdueDays.value) || 30,
+        limit: state.worklistLimit,
+        offset: state.worklistOffset,
+      });
+      if (requestSeq !== state.worklistRequestSeq) return;
+      state.worklistTotal = Number(res.total) || 0;
+      renderCustomerWorklist(res);
+      clearMessage(els.worklistMessage);
+    } catch (err) {
+      if (requestSeq !== state.worklistRequestSeq) return;
+      els.worklistList.innerHTML = "";
+      handleApiError(err, els.worklistMessage, "تعذر تحميل قائمة العمل.");
+    } finally {
+      if (requestSeq === state.worklistRequestSeq) {
+        setBusy(els.worklistSearchBtn, false, "تحديث القائمة");
+      }
+    }
+  }
+
+  function renderCustomerWorklist(res) {
+    const items = Array.isArray(res.items) ? res.items : [];
+    const summary = res.summary || {};
+    els.worklistTotalStat.textContent = formatNumber(summary.total ?? 0);
+    els.worklistNeverStat.textContent = formatNumber(summary.neverMatched ?? 0);
+    els.worklistOverdueStat.textContent = formatNumber(summary.overdue ?? 0);
+    els.worklistUnmatchedStat.textContent = formatNumber(summary.unmatched ?? 0);
+
+    if (!items.length) {
+      els.worklistList.innerHTML = '<div class="empty-state">لا يوجد عملاء ضمن أولوية التصفية الحالية.</div>';
+    } else {
+      els.worklistList.innerHTML = items.map((item) => `
+        <article class="history-card">
+          <div class="history-card-head">
+            <div>
+              <h3>${escapeHtml(item.name || "-")} <span class="muted">(${escapeHtml(item.account || "-")})</span></h3>
+              <div class="history-meta">
+                <span>المخزن: ${escapeHtml(item.warehouseGroup || "-")}</span>
+                <span>المديونية: ${escapeHtml(formatNumber(item.balance))}</span>
+                ${item.telephone ? `<span>الهاتف: ${escapeHtml(item.telephone)}</span>` : ""}
+                <span>آخر مطابقة: ${item.lastMatchAt ? escapeHtml(formatAdminDate(item.lastMatchAt)) : "لا توجد"}</span>
+                ${item.lastMatchStatus ? `<span>الحالة: ${escapeHtml(item.lastMatchStatus)}</span>` : ""}
+              </div>
+              <div class="reason-list">
+                ${(item.reasons || []).map((reason) => `<span>${escapeHtml(reason)}</span>`).join("")}
+              </div>
+            </div>
+            <div class="user-actions">
+              <span class="priority-badge">أولوية ${escapeHtml(formatNumber(item.priority ?? 0))}</span>
+              <button type="button" class="btn btn-primary btn-small" data-worklist-account="${escapeAttr(item.account || "")}">اختيار العميل</button>
+            </div>
+          </div>
+        </article>
+      `).join("");
+      els.worklistList.querySelectorAll("[data-worklist-account]").forEach((button) => {
+        button.addEventListener("click", async () => {
+          const account = button.getAttribute("data-worklist-account");
+          if (account) await loadCustomer(account);
+        });
+      });
+    }
+
+    const from = state.worklistTotal ? state.worklistOffset + 1 : 0;
+    const to = Math.min(state.worklistOffset + items.length, state.worklistTotal);
+    els.worklistPageInfo.textContent = `${from}–${to} من ${state.worklistTotal}`;
+    els.worklistPrevBtn.disabled = state.worklistOffset <= 0;
+    els.worklistNextBtn.disabled = to >= state.worklistTotal;
+  }
+
+  async function loadAuditLog(showLoading) {
+    if (!ensureSession()) return;
+    const requestSeq = ++state.auditRequestSeq;
+    if (showLoading) {
+      els.auditList.innerHTML = '<div class="empty-state">جارٍ تحميل سجل التدقيق...</div>';
+    }
+    setBusy(els.auditSearchBtn, true, "جارٍ البحث...");
+    try {
+      const res = await api.adminListAuditLog({
+        q: els.auditSearch.value.trim(),
+        actionType: els.auditActionType.value,
+        limit: state.auditLimit,
+        offset: state.auditOffset,
+      });
+      if (requestSeq !== state.auditRequestSeq) return;
+      state.auditTotal = Number(res.total) || 0;
+      renderAuditLog(Array.isArray(res.items) ? res.items : []);
+      clearMessage(els.auditMessage);
+    } catch (err) {
+      if (requestSeq !== state.auditRequestSeq) return;
+      els.auditList.innerHTML = "";
+      handleApiError(err, els.auditMessage, "تعذر تحميل سجل التدقيق.");
+    } finally {
+      if (requestSeq === state.auditRequestSeq) {
+        setBusy(els.auditSearchBtn, false, "بحث");
+      }
+    }
+  }
+
+  function auditActionLabel(action) {
+    const labels = {
+      user_created: "إنشاء مستخدم",
+      user_updated: "تعديل مستخدم",
+      user_password_reset: "إعادة تعيين كلمة مرور",
+      user_deleted: "حذف مستخدم",
+      system_balance_edited: "تعديل مديونية النظام",
+    };
+    return labels[action] || action || "-";
+  }
+
+  function renderAuditLog(items) {
+    if (!items.length) {
+      els.auditList.innerHTML = '<div class="empty-state">لا توجد عمليات تدقيق مطابقة للتصفية الحالية.</div>';
+    } else {
+      els.auditList.innerHTML = items.map((item) => `
+        <article class="history-card">
+          <div class="history-card-head">
+            <div>
+              <h3>${escapeHtml(auditActionLabel(item.action))} <span class="muted">(${escapeHtml(item.targetId || "-")})</span></h3>
+              <div class="history-meta">
+                <span>الوقت: ${escapeHtml(formatAdminDate(item.createdAt))}</span>
+                <span>المنفذ: ${escapeHtml(item.actorName || item.actorUsername || "-")}</span>
+                <span>النوع: ${escapeHtml(item.targetType || "-")}</span>
+                <span>رقم العملية: ${escapeHtml(item.auditId || "-")}</span>
+              </div>
+              ${item.details && Object.keys(item.details).length
+                ? `<p class="history-notes">${escapeHtml(JSON.stringify(item.details))}</p>` : ""}
+            </div>
+          </div>
+        </article>
+      `).join("");
+    }
+    const from = state.auditTotal ? state.auditOffset + 1 : 0;
+    const to = Math.min(state.auditOffset + items.length, state.auditTotal);
+    els.auditPageInfo.textContent = `${from}–${to} من ${state.auditTotal}`;
+    els.auditPrevBtn.disabled = state.auditOffset <= 0;
+    els.auditNextBtn.disabled = to >= state.auditTotal;
+  }
+
+  function historyFiltersPayload(exportMode = false) {
+    return {
+      q: els.historySearch.value.trim(),
+      status: els.historyStatus.value,
+      warehouseGroup: els.historyWarehouse.value.trim(),
+      dateFrom: els.historyDateFrom.value,
+      dateTo: els.historyDateTo.value,
+      limit: exportMode ? 1000 : state.historyLimit,
+      offset: exportMode ? 0 : state.historyOffset,
+      export: exportMode,
+    };
+  }
+
+  async function loadMatchHistory(showLoading) {
+    if (!ensureSession()) return;
+    const requestSeq = ++state.historyRequestSeq;
+    if (showLoading) {
+      els.historyList.innerHTML = '<div class="empty-state">جارٍ تحميل سجل المطابقات...</div>';
+    }
+    setBusy(els.historySearchBtn, true, "جارٍ البحث...");
+    try {
+      const res = await api.listMatches(historyFiltersPayload(false));
+      if (requestSeq !== state.historyRequestSeq) return;
+      state.historyTotal = Number(res.total) || 0;
+      renderMatchHistory(Array.isArray(res.items) ? res.items : []);
+      clearMessage(els.historyMessage);
+    } catch (err) {
+      if (requestSeq !== state.historyRequestSeq) return;
+      els.historyList.innerHTML = "";
+      handleApiError(err, els.historyMessage, "تعذر تحميل سجل المطابقات.");
+    } finally {
+      if (requestSeq === state.historyRequestSeq) {
+        setBusy(els.historySearchBtn, false, "بحث");
+      }
+    }
+  }
+
+  function renderMatchHistory(items) {
+    if (!items.length) {
+      els.historyList.innerHTML = '<div class="empty-state">لا توجد مطابقات مطابقة للتصفية الحالية.</div>';
+    } else {
+      els.historyList.innerHTML = items.map((item) => {
+        const matched = item.matchStatus === "مطابق";
+        return `
+          <article class="history-card ${matched ? "" : "is-unmatched"}">
+            <div class="history-card-head">
+              <div>
+                <h3>${escapeHtml(item.accountName || "-")} <span class="muted">(${escapeHtml(item.account || "-")})</span></h3>
+                <div class="history-meta">
+                  <span>التاريخ: ${escapeHtml(formatAdminDate(item.matchDate || item.createdAt))}</span>
+                  <span>المخزن: ${escapeHtml(item.warehouseGroup || "-")}</span>
+                  <span>القائم بالمطابقة: ${escapeHtml(item.performedByName || item.performedByUsername || "-")}</span>
+                  ${item.telephone ? `<span>الهاتف: ${escapeHtml(item.telephone)}</span>` : ""}
+                </div>
+              </div>
+              <span class="status-pill ${matched ? "status-ok" : "status-bad"}">${escapeHtml(item.matchStatus || "-")}</span>
+            </div>
+            <div class="history-amounts">
+              <div><span>مديونية النظام</span><strong>${escapeHtml(formatNumber(item.systemDebtBalance))}</strong></div>
+              <div><span>رصيد دفاتر العميل</span><strong>${escapeHtml(formatNumber(item.customerBooksBalance))}</strong></div>
+              <div><span>الفرق</span><strong>${escapeHtml(formatNumber(item.differenceAmount))}</strong></div>
+              <div><span>رقم السجل</span><strong>${escapeHtml(item.matchId || "-")}</strong></div>
+            </div>
+            ${item.systemBalanceEdited ? `<p class="history-notes"><strong>تم تعديل مديونية النظام:</strong> ${escapeHtml(item.systemBalanceEditReason || "-")}</p>` : ""}
+            ${item.matchNotes ? `<p class="history-notes"><strong>ملاحظات المطابقة:</strong> ${escapeHtml(item.matchNotes)}</p>` : ""}
+          </article>
+        `;
+      }).join("");
+    }
+
+    const from = state.historyTotal ? state.historyOffset + 1 : 0;
+    const to = Math.min(state.historyOffset + items.length, state.historyTotal);
+    els.historyPageInfo.textContent = `${from}–${to} من ${state.historyTotal}`;
+    els.historyPrevBtn.disabled = state.historyOffset <= 0;
+    els.historyNextBtn.disabled = to >= state.historyTotal;
+  }
+
+  async function exportMatchHistory() {
+    if (!ensureSession()) return;
+    setBusy(els.exportMatchesBtn, true, "جارٍ التصدير...");
+    try {
+      const res = await api.listMatches(historyFiltersPayload(true));
+      const items = Array.isArray(res.items) ? res.items : [];
+      if (!items.length) {
+        showMessage(els.historyMessage, "لا توجد بيانات لتصديرها.", "warn");
+        return;
+      }
+      const headers = ["رقم السجل","التاريخ","كود العميل","اسم العميل","الهاتف","المخزن","القائم بالمطابقة","مديونية النظام","رصيد دفاتر العميل","الفرق","الحالة","سبب تعديل مديونية النظام","ملاحظات المطابقة"];
+      const rows = items.map((item) => [
+        item.matchId, item.matchDate || item.createdAt, item.account, item.accountName,
+        item.telephone, item.warehouseGroup, item.performedByName || item.performedByUsername,
+        item.systemDebtBalance, item.customerBooksBalance, item.differenceAmount,
+        item.matchStatus, item.systemBalanceEditReason, item.matchNotes,
+      ]);
+      const csv = [headers, ...rows]
+        .map((row) => row.map((value) => `"${String(value ?? "").replace(/"/g, '""')}"`).join(","))
+        .join("\r\n");
+      const blob = new Blob(["\ufeff" + csv], { type: "text/csv;charset=utf-8" });
+      const url = URL.createObjectURL(blob);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = `CSMatching-history-${new Date().toISOString().slice(0, 10)}.csv`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+      showMessage(els.historyMessage, `تم تصدير ${items.length} سجل.`, "success");
+    } catch (err) {
+      handleApiError(err, els.historyMessage, "تعذر تصدير سجل المطابقات.");
+    } finally {
+      setBusy(els.exportMatchesBtn, false, "تصدير Excel/CSV");
     }
   }
 
@@ -834,6 +1289,7 @@
     els.c_creditLimit.textContent = formatNumber(c.creditLimit);
     els.c_eligibleCreditLimit.textContent = formatNumber(c.eligibleCreditLimit);
     els.c_idNumber.textContent = displayValue(c.idNumber);
+    updateWhatsappCustomerLink(c);
 
     if (customer && c.account) {
       els.selectedCustomerBadge.textContent = `عميل محدد: ${c.account}`;
@@ -856,6 +1312,7 @@
     els.m_matchDate.value = toLocalDateTimeInputValue(new Date());
     state.matchDateManuallyEdited = false;
     state.pendingSaveRequestId = "";
+    restoreMatchDraft(customer);
     updateCalculatedFields();
   }
 
@@ -876,13 +1333,21 @@
       els.m_customerNotes,
       els.m_customerIssues,
       els.m_matchNotes,
+      els.m_visitLatitude,
+      els.m_visitLongitude,
+      els.m_visitLocationAccuracy,
     ].forEach((el) => {
       if (el) el.value = "";
     });
+    if (els.locationStatus) {
+      els.locationStatus.textContent = "لم يتم تسجيل موقع الزيارة.";
+    }
   }
 
   function resetMatchForm(clearCustomer = false) {
     els.matchForm.reset();
+    clearMatchDraft();
+    if (els.locationStatus) els.locationStatus.textContent = "لم يتم تسجيل موقع الزيارة.";
     state.pendingSaveRequestId = "";
     state.matchDateManuallyEdited = false;
     els.m_performedBy.value = state.session?.user?.displayName || state.session?.user?.username || "";
@@ -1075,12 +1540,122 @@
       customerNotes: els.m_customerNotes.value.trim(),
       customerIssues: els.m_customerIssues.value.trim(),
       matchNotes: els.m_matchNotes.value.trim(),
+      visitLatitude: toNullableNumber(els.m_visitLatitude.value),
+      visitLongitude: toNullableNumber(els.m_visitLongitude.value),
+      visitLocationAccuracy: toNullableNumber(els.m_visitLocationAccuracy.value),
       source: "web",
     };
   }
 
+  function normalizeWhatsappPhone(value) {
+    let digits = String(value || "").replace(/\D/g, "");
+    if (digits.startsWith("0020")) digits = digits.slice(2);
+    if (digits.startsWith("0")) digits = "20" + digits.slice(1);
+    return digits;
+  }
+
+  function updateWhatsappCustomerLink(customer) {
+    const phone = normalizeWhatsappPhone(customer?.telephone);
+    if (!phone || phone.length < 10) {
+      els.whatsappCustomerBtn.classList.add("hidden");
+      els.whatsappCustomerBtn.href = "#";
+      return;
+    }
+    const message = `مرحبًا ${customer.name || ""}، بخصوص مطابقة حسابكم رقم ${customer.account || ""}، نرجو تجهيز كشف حساب الشركة لديكم للمراجعة.`;
+    els.whatsappCustomerBtn.href =
+      `https://wa.me/${phone}?text=${encodeURIComponent(message)}`;
+    els.whatsappCustomerBtn.classList.remove("hidden");
+  }
+
+  function captureVisitLocation() {
+    if (!navigator.geolocation) {
+      els.locationStatus.textContent = "المتصفح لا يدعم تحديد الموقع.";
+      return;
+    }
+    setBusy(els.captureLocationBtn, true, "جارٍ تحديد الموقع...");
+    navigator.geolocation.getCurrentPosition(
+      (position) => {
+        els.m_visitLatitude.value = position.coords.latitude;
+        els.m_visitLongitude.value = position.coords.longitude;
+        els.m_visitLocationAccuracy.value = Math.round(position.coords.accuracy || 0);
+        els.locationStatus.textContent =
+          `تم تسجيل الموقع بدقة تقريبية ${Math.round(position.coords.accuracy || 0)} متر.`;
+        setBusy(els.captureLocationBtn, false, "تحديث موقعي الحالي");
+        saveMatchDraft();
+      },
+      () => {
+        els.locationStatus.textContent =
+          "تعذر تحديد الموقع. تأكد من السماح للمتصفح باستخدام الموقع.";
+        setBusy(els.captureLocationBtn, false, "تسجيل موقعي الحالي");
+      },
+      { enableHighAccuracy: true, timeout: 15000, maximumAge: 60000 }
+    );
+  }
+
+  const MATCH_DRAFT_KEY = "csmatching.matchDraft.v1";
+  const MATCH_DRAFT_FIELDS = [
+    "m_currentAddress", "m_correctAddress", "m_systemBalance",
+    "m_systemBalanceEditReason", "m_customerBooksBalance",
+    "m_guaranteeDescription", "m_lastInvoiceValue", "m_lastInvoiceDate",
+    "m_whatsappNumbers", "m_withdrawalsValue", "m_collectionsValue",
+    "m_receivedReceiptFromRep", "m_receivedSystemInvoiceFromRep",
+    "m_customerNotes", "m_customerIssues", "m_matchNotes",
+    "m_visitLatitude", "m_visitLongitude", "m_visitLocationAccuracy",
+  ];
+
+  function saveMatchDraft() {
+    if (!state.selectedCustomer?.account) return;
+    const draft = { account: state.selectedCustomer.account, savedAt: Date.now(), fields: {} };
+    MATCH_DRAFT_FIELDS.forEach((id) => {
+      const el = document.getElementById(id);
+      if (el) draft.fields[id] = el.value;
+    });
+    try { localStorage.setItem(MATCH_DRAFT_KEY, JSON.stringify(draft)); } catch (err) {}
+  }
+
+  function restoreMatchDraft(customer) {
+    try {
+      const draft = JSON.parse(localStorage.getItem(MATCH_DRAFT_KEY) || "null");
+      if (!draft || String(draft.account) !== String(customer?.account || "")) return;
+      Object.keys(draft.fields || {}).forEach((id) => {
+        const el = document.getElementById(id);
+        if (el) el.value = draft.fields[id];
+      });
+      if (els.m_visitLatitude.value && els.m_visitLongitude.value) {
+        els.locationStatus.textContent = "تمت استعادة موقع زيارة محفوظ في المسودة.";
+      }
+      showMessage(els.saveMessage, "تمت استعادة مسودة مطابقة محفوظة على هذا الجهاز.", "info");
+    } catch (err) {}
+  }
+
+  function clearMatchDraft() {
+    try { localStorage.removeItem(MATCH_DRAFT_KEY); } catch (err) {}
+  }
+
+  function updateConnectionStatus() {
+    if (els.offlineBanner) {
+      els.offlineBanner.classList.toggle("hidden", navigator.onLine);
+    }
+  }
+
+  async function installApp() {
+    if (!state.deferredInstallPrompt) return;
+    state.deferredInstallPrompt.prompt();
+    await state.deferredInstallPrompt.userChoice;
+    state.deferredInstallPrompt = null;
+    els.installAppBtn.classList.add("hidden");
+  }
+
+  function registerServiceWorker() {
+    if (!("serviceWorker" in navigator)) return;
+    window.addEventListener("load", () => {
+      navigator.serviceWorker.register("./service-worker.js").catch(() => {});
+    });
+  }
+
   function softResetAfterSave() {
     const keepAccount = state.selectedCustomer;
+    clearMatchDraft();
     clearMatchEntryFields();
     els.m_matchDate.value = toLocalDateTimeInputValue(new Date());
     state.matchDateManuallyEdited = false;
