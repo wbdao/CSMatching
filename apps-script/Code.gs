@@ -1816,7 +1816,61 @@ function customerMovements_(req, user) {
     });
   }
   const summary = movementSummaryMap_()[account.toLowerCase()] || null;
-  return { ok: true, account: account, summary: summary, items: items };
+  const trialBalance = computeTrialBalance_(sheet, account, req.fromDate, req.toDate);
+  return {
+    ok: true, account: account, summary: summary, items: items,
+    trialBalance: trialBalance,
+  };
+}
+
+
+function computeTrialBalance_(sheet, account, fromDateValue, toDateValue) {
+  const fromDate = fromDateValue ? new Date(fromDateValue) : null;
+  const toDate = toDateValue ? new Date(toDateValue) : null;
+  const data = readSheetColumnArrays_(sheet, [
+    "Account", "Date", "Amount", "Mvoucher",
+  ]);
+  const col = (name, i) => data.columns[normalizeHeader_(name)]
+    ? data.columns[normalizeHeader_(name)][i][0] : "";
+  const tb = {
+    opening: 0, sales: 0, returns: 0, salesDiscount: 0,
+    cashCollection: 0, chequeCollection: 0, discounts: 0,
+    transfers: 0, vendors: 0, other: 0,
+    fromDate: fromDate && isValidDate_(fromDate) ? fromDate.toISOString() : "",
+    toDate: toDate && isValidDate_(toDate) ? toDate.toISOString() : "",
+  };
+  for (let i = 0; i < data.rowCount; i++) {
+    if (normalizeIdentifier_(col("Account", i)).toLowerCase() !==
+        account.toLowerCase()) continue;
+    const amount = Number(col("Amount", i)) || 0;
+    const rawDate = col("Date", i);
+    const when = rawDate instanceof Date ? rawDate : new Date(rawDate);
+    const time = isValidDate_(when) ? when.getTime() : 0;
+    if (fromDate && isValidDate_(fromDate) && time < fromDate.getTime()) {
+      tb.opening += amount;
+      continue;
+    }
+    if (toDate && isValidDate_(toDate) && time > toDate.getTime()) continue;
+    const code = normalizeString_(col("Mvoucher", i)).toUpperCase();
+    if (!fromDate && code === "OB00") tb.opening += amount;
+    else if (code === "CUSI") tb.sales += amount;
+    else if (code === "SCNV") tb.returns += -amount;
+    else if (code === "FRTV" || code === "FTXV") tb.salesDiscount += -amount;
+    else if (code === "CUST") tb.cashCollection += -amount;
+    else if (code === "CHEC") tb.chequeCollection += -amount;
+    else if (code === "DIS-" || code === "GL-0") tb.discounts += -amount;
+    else if (code === "CUTR") tb.transfers += amount;
+    else if (code.indexOf("VEND") === 0 || code === "VENI") tb.vendors += amount;
+    else tb.other += amount;
+  }
+  tb.netSales = tb.sales - tb.returns - tb.salesDiscount;
+  tb.netCollections = tb.cashCollection + tb.chequeCollection;
+  tb.closing = tb.opening + tb.netSales - tb.netCollections - tb.discounts +
+    tb.transfers + tb.vendors + tb.other;
+  Object.keys(tb).forEach((key) => {
+    if (typeof tb[key] === "number") tb[key] = roundTo_(tb[key], 2);
+  });
+  return tb;
 }
 
 function appendAuditLog_(actor, action, targetType, targetId, details) {

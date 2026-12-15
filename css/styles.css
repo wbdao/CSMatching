@@ -1137,3 +1137,15 @@ body:not(.is-authenticated) .sidebar-nav { opacity: 0.45; pointer-events: none; 
 @media (max-width: 720px) {
   .movement-row { grid-template-columns: 1fr 1fr; }
 }
+
+.trial-period { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; margin-bottom: 12px; }
+.trial-balance { border: 1px solid var(--border); border-radius: 12px; overflow: hidden; margin-bottom: 14px; }
+.trial-row {
+  display: flex; justify-content: space-between; gap: 16px;
+  padding: 10px 14px; background: var(--surface);
+  border-bottom: 1px solid var(--border);
+}
+.trial-row:last-child { border-bottom: 0; }
+.trial-net { background: var(--primary-soft); font-weight: 800; }
+.trial-closing { background: linear-gradient(145deg, #0f766e, #0b3b42); color: #fff; font-size: 1.05rem; }
+.movements-details summary { cursor: pointer; font-weight: 750; margin-bottom: 10px; }

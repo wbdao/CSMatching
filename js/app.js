@@ -187,6 +187,10 @@
     els.worklistNoPaymentDays = document.getElementById("worklistNoPaymentDays");
     els.movementSummary = document.getElementById("movementSummary");
     els.movementList = document.getElementById("movementList");
+    els.trialBalance = document.getElementById("trialBalance");
+    els.trialFromDate = document.getElementById("trialFromDate");
+    els.trialToDate = document.getElementById("trialToDate");
+    els.trialApplyBtn = document.getElementById("trialApplyBtn");
     els.worklistMessage = document.getElementById("worklistMessage");
     els.worklistList = document.getElementById("worklistList");
     els.worklistPrevBtn = document.getElementById("worklistPrevBtn");
@@ -218,6 +222,11 @@
   function bindEvents() {
     els.loginForm.addEventListener("submit", onLoginSubmit);
     els.logoutBtn.addEventListener("click", logout);
+    els.trialApplyBtn.addEventListener("click", () => {
+      if (state.selectedCustomer?.account) {
+        loadCustomerMovements(state.selectedCustomer.account);
+      }
+    });
     els.searchForm.addEventListener("submit", onSearchSubmit);
     els.matchForm.addEventListener("submit", onSaveMatchSubmit);
     els.resetMatchBtn.addEventListener("click", () => resetMatchForm(true));
@@ -1318,6 +1327,7 @@
     setBusy(els.exportMatchesBtn, true, "جارٍ التصدير...");
     try {
       const res = await api.listMatches(historyFiltersPayload(true));
+      renderTrialBalance(res.trialBalance);
       const items = Array.isArray(res.items) ? res.items : [];
       if (!items.length) {
         showMessage(els.historyMessage, "لا توجد بيانات لتصديرها.", "warn");
@@ -1453,11 +1463,38 @@
     }
   }
 
+  function renderTrialBalance(tb) {
+    if (!tb) {
+      els.trialBalance.innerHTML = "";
+      return;
+    }
+    const row = (label, value, cls = "") => `
+      <div class="trial-row ${cls}">
+        <span>${escapeHtml(label)}</span>
+        <strong>${escapeHtml(formatNumber(value ?? 0))}</strong>
+      </div>`;
+    els.trialBalance.innerHTML =
+      row("رصيد أول المدة", tb.opening) +
+      row("مبيعات", tb.sales) +
+      row("مرتجعات", tb.returns) +
+      row("خصم مبيعات", tb.salesDiscount) +
+      row("صافي المبيعات", tb.netSales, "trial-net") +
+      row("تحصيل نقدي", tb.cashCollection) +
+      row("تحصيل شيكات", tb.chequeCollection) +
+      row("صافي التحصيلات", tb.netCollections, "trial-net") +
+      row("خصومات", tb.discounts) +
+      (tb.transfers ? row("نقل أرصدة", tb.transfers) : "") +
+      (tb.vendors ? row("موردين", tb.vendors) : "") +
+      (tb.other ? row("تسويات أخرى", tb.other) : "") +
+      row("رصيد آخر المدة", tb.closing, "trial-closing");
+  }
+
   async function loadCustomerMovements(account) {
     els.movementSummary.innerHTML = "";
     els.movementList.innerHTML = '<div class="empty-state">جارٍ تحميل حركات العميل...</div>';
     try {
-      const res = await api.customerMovements(account, 50);
+      const res = await api.customerMovements(
+        account, 50, els.trialFromDate.value, els.trialToDate.value);
       if (state.selectedCustomer?.account !== account) return;
       const sum = res.summary || {};
       const days = sum.lastPaymentAt
