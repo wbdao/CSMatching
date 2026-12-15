@@ -21,6 +21,7 @@ const CONFIG = {
   APP_SPREADSHEET_ID_PROPERTY: "APP_SPREADSHEET_ID",
   USERS_SHEET_NAME: "Users",
   MATCH_LOG_SHEET_NAME: "Match_Log",
+  AUDIT_LOG_SHEET_NAME: "Audit_Log",
 
   TOKEN_TTL_SECONDS: 60 * 60 * 12, // 12 ساعة
   SEARCH_LIMIT: 25,
@@ -103,6 +104,9 @@ const MATCH_LOG_HEADERS = [
   "customer_issues",
   "match_notes",
   "source",
+  "visit_latitude",
+  "visit_longitude",
+  "visit_location_accuracy_m",
 ];
 
 function doGet(e) {
@@ -155,6 +159,19 @@ function handleRequest_(method, e) {
         break;
       case "saveMatch":
         result = saveMatch_(req, user);
+        break;
+      case "listMatches":
+        result = listMatches_(req, user);
+        break;
+      case "dashboardMetrics":
+        result = dashboardMetrics_(user);
+        break;
+      case "customerWorklist":
+        result = customerWorklist_(req, user);
+        break;
+      case "adminListAuditLog":
+        requireAdminUser_(user);
+        result = adminListAuditLog_(req);
         break;
       case "adminListUsers":
         requireAdminUser_(user);
@@ -634,6 +651,10 @@ function adminCreateUser_(req, actor) {
       token_version: 0,
     });
 
+    appendAuditLog_(actor, "user_created", "user", username, {
+      displayName: displayName, role: role, isActive: isActive,
+      warehouseGroups: warehouseGroups,
+    });
     const created = findManagedUser_(readManagedUsers_(sheet), username);
     return {
       ok: true,
@@ -674,6 +695,18 @@ function adminUpdateUser_(req, actor) {
       incrementUserTokenVersion_(username);
     }
 
+    appendAuditLog_(actor, "user_updated", "user", username, {
+      before: {
+        displayName: targetEntry.user.displayName,
+        role: targetEntry.user.role,
+        isActive: targetEntry.user.isActive,
+        warehouseGroups: targetEntry.user.warehouseGroups,
+      },
+      after: {
+        displayName: displayName, role: role, isActive: isActive,
+        warehouseGroups: warehouseGroups,
+      },
+    });
     const updated = findManagedUser_(readManagedUsers_(sheet), username);
     return {
       ok: true,
@@ -698,6 +731,7 @@ function adminResetUserPassword_(req, actor) {
     setManagedUserCell_(sheet, rowNumber, "password", "");
     incrementUserTokenVersion_(username);
     clearFailedLogins_(username);
+    appendAuditLog_(actor, "user_password_reset", "user", username, {});
 
     return {
       ok: true,
@@ -722,8 +756,14 @@ function adminDeleteUser_(req, actor) {
     );
     assertNotLastActiveAdmin_(entries, removesAdminAccess);
 
+    const deletedUser = targetEntry.user;
     sheet.deleteRow(targetEntry.row.__rowNumber);
     clearFailedLogins_(username);
+    appendAuditLog_(actor, "user_deleted", "user", username, {
+      displayName: deletedUser.displayName,
+      role: deletedUser.role,
+      warehouseGroups: deletedUser.warehouseGroups,
+    });
     return { ok: true, message: "تم حذف المستخدم بنجاح." };
   });
 }
@@ -819,6 +859,36 @@ function updateUserLastLogin_(usersSheet, usernameLower) {
  * Customers (read-only)
  * ========================= */
 
+function getCustomerSheetLayout_() {
+  const sheet = getCustomersSheet_();
+  const lastRow = sheet.getLastRow();
+  const lastColumn = sheet.getLastColumn();
+  const headers = lastColumn > 0
+    ? sheet.getRange(1, 1, 1, lastColumn).getValues()[0].map((h) => normalizeHeader_(h))
+    : [];
+  const columnIndex = {};
+  Object.keys(CUSTOMER_COLUMNS).forEach((field) => {
+    columnIndex[field] = headers.indexOf(normalizeHeader_(CUSTOMER_COLUMNS[field]));
+  });
+  return { sheet: sheet, lastRow: lastRow, lastColumn: lastColumn, columnIndex: columnIndex };
+}
+
+function readCustomerColumn_(layout, field) {
+  const index = layout.columnIndex[field];
+  if (index === -1 || layout.lastRow < 2) return null;
+  return layout.sheet.getRange(2, index + 1, layout.lastRow - 1, 1).getValues();
+}
+
+function readCustomerByRowNumber_(layout, rowNumber) {
+  const values = layout.sheet.getRange(rowNumber, 1, 1, layout.lastColumn).getValues()[0];
+  const customer = {};
+  Object.keys(CUSTOMER_COLUMNS).forEach((field) => {
+    const idx = layout.columnIndex[field];
+    customer[field] = idx === -1 ? "" : values[idx];
+  });
+  return mapCustomerRow_(customer);
+}
+
 function searchCustomers_(req, user) {
   const q = normalizeSearchText_(req.q);
   if (!q) {
@@ -826,31 +896,35 @@ function searchCustomers_(req, user) {
   }
 
   const allowedGroups = new Set((user.warehouseGroups || []).map(normalizeGroupKey_));
-  const customers = getCustomerRows_();
-  const results = [];
+  const layout = getCustomerSheetLayout_();
+  if (layout.lastRow < 2) return { ok: true, items: [], hasMore: false, limit: CONFIG.SEARCH_LIMIT };
+
+  // Read only the searchable columns (6 instead of the full customer row),
+  // then load full rows for the page of results only.
+  const searchFields = ["account", "name", "unifiedName", "telephone", "workerName"];
+  const columns = {};
+  searchFields.concat(["warehouseGroup"]).forEach((field) => {
+    columns[field] = readCustomerColumn_(layout, field);
+  });
+  const cell = (field, i) => columns[field] ? columns[field][i][0] : "";
+
+  const matchedRowNumbers = [];
   let hasMore = false;
-
-  for (let i = 0; i < customers.length; i++) {
-    const customer = customers[i];
-    if (!isCustomerAllowed_(customer, allowedGroups)) continue;
-
-    const haystack = [
-      customer.account,
-      customer.name,
-      customer.unifiedName,
-      customer.telephone,
-      customer.workerName,
-    ].map(normalizeSearchText_).join(" | ");
-
-    if (haystack.indexOf(q) !== -1) {
-      if (results.length >= CONFIG.SEARCH_LIMIT) {
-        hasMore = true;
-        break;
-      }
-      results.push(customer);
+  for (let i = 0; i < layout.lastRow - 1; i++) {
+    const warehouseGroup = normalizeString_(cell("warehouseGroup", i));
+    if (!allowedGroups.has(normalizeGroupKey_(warehouseGroup))) continue;
+    const haystack = normalizeSearchText_(
+      searchFields.map((field) => cell(field, i)).join(" | "));
+    if (haystack.indexOf(q) === -1) continue;
+    if (matchedRowNumbers.length >= CONFIG.SEARCH_LIMIT) {
+      hasMore = true;
+      break;
     }
+    matchedRowNumbers.push(i + 2);
   }
 
+  const results = matchedRowNumbers.map((rowNumber) =>
+    readCustomerByRowNumber_(layout, rowNumber));
   return { ok: true, items: results, hasMore: hasMore, limit: CONFIG.SEARCH_LIMIT };
 }
 
@@ -862,12 +936,48 @@ function getCustomer_(req, user) {
   return { ok: true, customer: customer };
 }
 
+function findCustomerRowNumbersByAccount_(layout, account) {
+  const accountIndex = layout.columnIndex.account;
+  if (accountIndex === -1 || layout.lastRow < 2) return [];
+
+  // Fast path: let Sheets find exact account cells server-side instead of
+  // downloading the whole customer base. Fall back to a single-column scan
+  // when TextFinder is unavailable or finds nothing (for example when the
+  // account is stored as a number and leading zeros differ).
+  try {
+    if (typeof layout.sheet.createTextFinder === "function") {
+      const ranges = layout.sheet.createTextFinder(account)
+        .matchCase(false)
+        .matchEntireCell(true)
+        .findAll();
+      const rowNumbers = [];
+      ranges.forEach((range) => {
+        if (range.getColumn() === accountIndex + 1 && range.getRow() > 1) {
+          rowNumbers.push(range.getRow());
+        }
+      });
+      if (rowNumbers.length) return rowNumbers;
+    }
+  } catch (err) {
+    // Fall through to the column scan below.
+  }
+
+  const accountKey = normalizeKey_(account);
+  const accounts = readCustomerColumn_(layout, "account");
+  const rowNumbers = [];
+  if (!accounts) return rowNumbers;
+  for (let i = 0; i < accounts.length; i++) {
+    if (normalizeKey_(accounts[i][0]) === accountKey) rowNumbers.push(i + 2);
+  }
+  return rowNumbers;
+}
+
 function findAllowedCustomer_(account, user) {
   const allowedGroups = new Set((user.warehouseGroups || []).map(normalizeGroupKey_));
-  const accountKey = normalizeKey_(account);
-  const matches = getCustomerRows_().filter((customer) => {
-    return normalizeKey_(customer.account) === accountKey;
-  });
+  const layout = getCustomerSheetLayout_();
+  const rowNumbers = findCustomerRowNumbersByAccount_(layout, account);
+  const matches = rowNumbers.map((rowNumber) =>
+    readCustomerByRowNumber_(layout, rowNumber));
 
   if (!matches.length) throw httpError_("العميل غير موجود.", 404);
 
@@ -882,26 +992,10 @@ function findAllowedCustomer_(account, user) {
 }
 
 function getCustomerRows_() {
-  const sheet = getCustomersSheet_();
-  const values = sheet.getDataRange().getValues();
-  if (values.length < 2) return [];
-
-  const headers = values[0].map((h) => normalizeHeader_(h));
-  const columnIndex = {};
-  Object.keys(CUSTOMER_COLUMNS).forEach((field) => {
-    columnIndex[field] = headers.indexOf(normalizeHeader_(CUSTOMER_COLUMNS[field]));
-  });
-
+  const layout = getCustomerSheetLayout_();
   const customers = [];
-  for (let r = 1; r < values.length; r++) {
-    const row = values[r];
-    if (!row.some((value) => value !== "" && value !== null && value !== undefined)) continue;
-    const customer = {};
-    Object.keys(CUSTOMER_COLUMNS).forEach((field) => {
-      const idx = columnIndex[field];
-      customer[field] = idx === -1 ? "" : row[idx];
-    });
-    customers.push(mapCustomerRow_(customer));
+  for (let rowNumber = 2; rowNumber <= layout.lastRow; rowNumber++) {
+    customers.push(readCustomerByRowNumber_(layout, rowNumber));
   }
   return customers;
 }
@@ -974,6 +1068,10 @@ function saveMatch_(req, user) {
   const withdrawalsValue = toOptionalNonNegativeNumber_(match.withdrawalsValue, "قيمة مسحوبات العميل");
   const collectionsValue = toOptionalNonNegativeNumber_(match.collectionsValue, "قيمة متحصلات العميل");
   const lastInvoiceDate = parseOptionalInvoiceDate_(match.lastInvoiceDate);
+  const visitLatitude = toOptionalCoordinate_(match.visitLatitude, -90, 90, "خط عرض موقع الزيارة");
+  const visitLongitude = toOptionalCoordinate_(match.visitLongitude, -180, 180, "خط طول موقع الزيارة");
+  const visitLocationAccuracy = toOptionalNonNegativeNumber_(
+    match.visitLocationAccuracy, "دقة موقع الزيارة");
 
   // Server-side authoritative calculation
   const differenceAmount = roundTo_(systemDebtBalance - customerBooksBalance, 2);
@@ -1025,6 +1123,9 @@ function saveMatch_(req, user) {
     customer_issues: normalizeString_(match.customerIssues),
     match_notes: matchNotes,
     source: normalizeString_(match.source) || "web",
+    visit_latitude: visitLatitude,
+    visit_longitude: visitLongitude,
+    visit_location_accuracy_m: visitLocationAccuracy,
   };
 
   const lock = LockService.getScriptLock();
@@ -1048,6 +1149,14 @@ function saveMatch_(req, user) {
     }
 
     appendObjectRow_(matchLogSheet, MATCH_LOG_HEADERS, rowObject);
+    if (systemBalanceEdited) {
+      appendAuditLog_(user, "system_balance_edited", "customer", account, {
+        matchId: rowObject.match_id,
+        originalSystemBalance: originalSystemBalance,
+        submittedSystemBalance: systemDebtBalance,
+        reason: systemBalanceEditReason,
+      });
+    }
   } finally {
     lock.releaseLock();
   }
@@ -1060,6 +1169,410 @@ function saveMatch_(req, user) {
     differenceAmount: differenceAmount,
     message: "تم حفظ المطابقة بنجاح.",
   };
+}
+
+const AUDIT_LOG_HEADERS = [
+  "audit_id", "created_at", "actor_username", "actor_name",
+  "action", "target_type", "target_id", "details_json",
+];
+
+const MATCH_HISTORY_COLUMNS = [
+  "match_id", "created_at", "match_date", "performed_by_username",
+  "performed_by_name", "warehouse_group_snapshot", "account_code",
+  "account_name_snapshot", "telephone_snapshot", "system_debt_balance",
+  "customer_books_balance", "difference_amount", "match_status",
+  "system_balance_edited", "system_balance_edit_reason", "match_notes",
+];
+
+function readSheetColumns_(sheet, wantedHeaders) {
+  const lastRow = sheet.getLastRow();
+  const lastColumn = sheet.getLastColumn();
+  if (lastRow < 2 || lastColumn < 1) return [];
+  const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0]
+    .map((h) => normalizeHeader_(h));
+  const columns = wantedHeaders.map((header) => ({
+    header: normalizeHeader_(header),
+    index: headers.indexOf(normalizeHeader_(header)),
+  }));
+  const columnValues = columns.map((col) => {
+    if (col.index === -1) return null;
+    return sheet.getRange(2, col.index + 1, lastRow - 1, 1).getValues();
+  });
+  const rows = [];
+  for (let r = 0; r < lastRow - 1; r++) {
+    const obj = { __rowNumber: r + 2 };
+    let hasValue = false;
+    columns.forEach((col, i) => {
+      const value = columnValues[i] ? columnValues[i][r][0] : "";
+      obj[col.header] = value;
+      if (value !== "" && value !== null && value !== undefined) hasValue = true;
+    });
+    if (hasValue) rows.push(obj);
+  }
+  return rows;
+}
+
+function readSheetColumnArrays_(sheet, wantedHeaders) {
+  const lastRow = sheet.getLastRow();
+  const lastColumn = sheet.getLastColumn();
+  if (lastRow < 2 || lastColumn < 1) return { rowCount: 0, columns: {} };
+  const headers = sheet.getRange(1, 1, 1, lastColumn).getValues()[0]
+    .map((h) => normalizeHeader_(h));
+  const columns = {};
+  wantedHeaders.forEach((header) => {
+    const key = normalizeHeader_(header);
+    const index = headers.indexOf(key);
+    columns[key] = index === -1 ? null
+      : sheet.getRange(2, index + 1, lastRow - 1, 1).getValues();
+  });
+  return { rowCount: lastRow - 1, columns: columns };
+}
+
+function dateToIso_(value) {
+  if (value instanceof Date && isValidDate_(value)) return value.toISOString();
+  const text = normalizeString_(value);
+  if (!text) return "";
+  const parsed = new Date(text);
+  return isValidDate_(parsed) ? parsed.toISOString() : text;
+}
+
+function publicMatchRecord_(row) {
+  return {
+    matchId: normalizeString_(row.match_id),
+    createdAt: dateToIso_(row.created_at),
+    matchDate: dateToIso_(row.match_date),
+    performedByUsername: normalizeString_(row.performed_by_username),
+    performedByName: normalizeString_(row.performed_by_name),
+    warehouseGroup: normalizeString_(row.warehouse_group_snapshot),
+    account: normalizeIdentifier_(row.account_code),
+    accountName: normalizeString_(row.account_name_snapshot),
+    telephone: normalizeIdentifier_(row.telephone_snapshot),
+    systemDebtBalance: toNumberOrString_(row.system_debt_balance),
+    customerBooksBalance: toNumberOrString_(row.customer_books_balance),
+    differenceAmount: toNumberOrString_(row.difference_amount),
+    matchStatus: normalizeString_(row.match_status),
+    systemBalanceEdited: parseBooleanLike_(row.system_balance_edited, false),
+    systemBalanceEditReason: normalizeString_(row.system_balance_edit_reason),
+    matchNotes: normalizeString_(row.match_notes),
+  };
+}
+
+function listMatches_(req, user) {
+  const isAdmin = normalizeRole_(user.role) === "admin";
+  const exportMode = parseBooleanLike_(req.export, false);
+  const limit = Math.min(Math.max(Number(req.limit) || 50, 1), exportMode ? 1000 : 100);
+  const offset = Math.max(Number(req.offset) || 0, 0);
+  const query = normalizeSearchText_(req.q);
+  const status = normalizeString_(req.status);
+  const warehouseGroup = normalizeGroupKey_(req.warehouseGroup);
+  const performedBy = normalizeString_(req.performedBy).toLowerCase();
+  const dateFrom = req.dateFrom ? new Date(req.dateFrom) : null;
+  const dateTo = req.dateTo ? new Date(req.dateTo) : null;
+  if (dateFrom && !isValidDate_(dateFrom)) throw httpError_("تاريخ البداية غير صالح.", 400);
+  if (dateTo && !isValidDate_(dateTo)) throw httpError_("تاريخ النهاية غير صالح.", 400);
+  if (dateTo) dateTo.setHours(23, 59, 59, 999);
+
+  const sheet = getAppSheet_(CONFIG.MATCH_LOG_SHEET_NAME);
+  ensureSheetHeaders_(sheet, MATCH_LOG_HEADERS);
+  const rows = readSheetColumns_(sheet, MATCH_HISTORY_COLUMNS);
+  const items = [];
+  let total = 0;
+
+  // Match_Log is append-only, so reverse order is newest first without sorting.
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    const rowUsername = normalizeString_(row.performed_by_username).toLowerCase();
+    if (!isAdmin && rowUsername !== user.username.toLowerCase()) continue;
+    if (status && normalizeString_(row.match_status) !== status) continue;
+    if (warehouseGroup && normalizeGroupKey_(row.warehouse_group_snapshot) !== warehouseGroup) continue;
+    if (isAdmin && performedBy && rowUsername !== performedBy) continue;
+    if (dateFrom || dateTo) {
+      const when = row.match_date instanceof Date ? row.match_date : new Date(row.match_date || row.created_at);
+      if (dateFrom && (!isValidDate_(when) || when < dateFrom)) continue;
+      if (dateTo && (!isValidDate_(when) || when > dateTo)) continue;
+    }
+    if (query) {
+      const haystack = [row.match_id, row.account_code, row.account_name_snapshot,
+        row.telephone_snapshot, row.performed_by_name, row.match_notes]
+        .map(normalizeSearchText_).join(" | ");
+      if (haystack.indexOf(query) === -1) continue;
+    }
+    if (total >= offset && items.length < limit) items.push(publicMatchRecord_(row));
+    total += 1;
+  }
+
+  return { ok: true, items: items, total: total, limit: limit, offset: offset,
+    hasMore: offset + items.length < total };
+}
+
+function dashboardMetrics_(user) {
+  const isAdmin = normalizeRole_(user.role) === "admin";
+  const sheet = getAppSheet_(CONFIG.MATCH_LOG_SHEET_NAME);
+  ensureSheetHeaders_(sheet, MATCH_LOG_HEADERS);
+  const data = readSheetColumnArrays_(sheet, [
+    "match_date", "created_at", "performed_by_username", "performed_by_name",
+    "warehouse_group_snapshot", "account_code", "difference_amount",
+    "match_status", "system_balance_edited",
+  ]);
+  const col = (name, i) => data.columns[name] ? data.columns[name][i][0] : "";
+
+  const now = new Date();
+  const todayKey = now.toDateString();
+  const month = now.getMonth();
+  const year = now.getFullYear();
+  const metrics = {
+    total: 0, today: 0, thisMonth: 0, matched: 0, unmatched: 0,
+    matchRate: 0, totalAbsoluteDifference: 0, averageAbsoluteDifference: 0,
+    editedBalances: 0, uniqueCustomers: 0,
+  };
+  const customers = new Set();
+  const byWarehouse = {};
+  const byUser = {};
+  const last7 = [];
+  const dayKeys = {};
+  for (let i = 6; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth(), now.getDate() - i);
+    const key = d.toDateString();
+    const item = { date: d.toISOString(), label: Utilities.formatDate(d, Session.getScriptTimeZone(), "dd/MM"), count: 0 };
+    last7.push(item);
+    dayKeys[key] = item;
+  }
+
+  for (let i = 0; i < data.rowCount; i++) {
+    const username = normalizeString_(col("performed_by_username", i));
+    if (!isAdmin && username.toLowerCase() !== user.username.toLowerCase()) continue;
+    const rawWhen = col("match_date", i) || col("created_at", i);
+    const when = rawWhen instanceof Date ? rawWhen : new Date(rawWhen);
+    const diff = parseNumberValue_(col("difference_amount", i));
+    const status = normalizeString_(col("match_status", i));
+    const warehouse = normalizeString_(col("warehouse_group_snapshot", i)) || "-";
+    const displayName = normalizeString_(col("performed_by_name", i)) || username || "-";
+
+    metrics.total += 1;
+    if (isValidDate_(when)) {
+      if (when.toDateString() === todayKey) metrics.today += 1;
+      if (when.getMonth() === month && when.getFullYear() === year) metrics.thisMonth += 1;
+      if (dayKeys[when.toDateString()]) dayKeys[when.toDateString()].count += 1;
+    }
+    if (status === "مطابق") metrics.matched += 1;
+    else if (status === "غير مطابق") metrics.unmatched += 1;
+    if (diff !== null) metrics.totalAbsoluteDifference += Math.abs(diff);
+    if (parseBooleanLike_(col("system_balance_edited", i), false)) metrics.editedBalances += 1;
+    const account = normalizeIdentifier_(col("account_code", i));
+    if (account) customers.add(account.toLowerCase());
+
+    if (!byWarehouse[warehouse]) byWarehouse[warehouse] = { name: warehouse, total: 0, matched: 0, unmatched: 0 };
+    byWarehouse[warehouse].total += 1;
+    if (status === "مطابق") byWarehouse[warehouse].matched += 1;
+    if (status === "غير مطابق") byWarehouse[warehouse].unmatched += 1;
+
+    const userKey = username.toLowerCase() || displayName;
+    if (!byUser[userKey]) byUser[userKey] = { username: username, name: displayName, total: 0, matched: 0, unmatched: 0 };
+    byUser[userKey].total += 1;
+    if (status === "مطابق") byUser[userKey].matched += 1;
+    if (status === "غير مطابق") byUser[userKey].unmatched += 1;
+  }
+
+  metrics.uniqueCustomers = customers.size;
+  metrics.matchRate = metrics.total ? roundTo_((metrics.matched / metrics.total) * 100, 1) : 0;
+  metrics.totalAbsoluteDifference = roundTo_(metrics.totalAbsoluteDifference, 2);
+  metrics.averageAbsoluteDifference = metrics.total
+    ? roundTo_(metrics.totalAbsoluteDifference / metrics.total, 2) : 0;
+
+  const sortTop = (obj) => Object.keys(obj).map((k) => obj[k])
+    .sort((a, b) => b.total - a.total).slice(0, 8);
+  return {
+    ok: true,
+    scope: isAdmin ? "all" : "own",
+    metrics: metrics,
+    byWarehouse: sortTop(byWarehouse),
+    byUser: isAdmin ? sortTop(byUser) : [],
+    last7Days: last7,
+  };
+}
+
+function customerWorklist_(req, user) {
+  const type = normalizeString_(req.type || "all").toLowerCase();
+  const overdueDays = Math.min(Math.max(Number(req.overdueDays) || 30, 1), 3650);
+  const limit = Math.min(Math.max(Number(req.limit) || 50, 1), 100);
+  const offset = Math.max(Number(req.offset) || 0, 0);
+  const allowedGroups = new Set((user.warehouseGroups || []).map(normalizeGroupKey_));
+  const now = Date.now();
+
+  const matchSheet = getAppSheet_(CONFIG.MATCH_LOG_SHEET_NAME);
+  ensureSheetHeaders_(matchSheet, MATCH_LOG_HEADERS);
+  const matchData = readSheetColumnArrays_(matchSheet, [
+    "account_code", "match_date", "created_at", "match_status", "difference_amount",
+  ]);
+  const matchCol = (name, i) => matchData.columns[name] ? matchData.columns[name][i][0] : "";
+  const latestByAccount = {};
+  for (let i = 0; i < matchData.rowCount; i++) {
+    const account = normalizeIdentifier_(matchCol("account_code", i)).toLowerCase();
+    if (!account) continue;
+    const rawWhen = matchCol("match_date", i) || matchCol("created_at", i);
+    const when = rawWhen instanceof Date ? rawWhen : new Date(rawWhen);
+    const time = isValidDate_(when) ? when.getTime() : 0;
+    if (!latestByAccount[account] || time >= latestByAccount[account].time) {
+      latestByAccount[account] = {
+        time: time,
+        status: normalizeString_(matchCol("match_status", i)),
+        differenceAmount: toNumberOrString_(matchCol("difference_amount", i)),
+      };
+    }
+  }
+
+  const customerSheet = getCustomersSheet_();
+  const customerData = readSheetColumnArrays_(customerSheet, [
+    CUSTOMER_COLUMNS.account, CUSTOMER_COLUMNS.name, CUSTOMER_COLUMNS.warehouseGroup,
+    CUSTOMER_COLUMNS.telephone, CUSTOMER_COLUMNS.balance, CUSTOMER_COLUMNS.workerName,
+    CUSTOMER_COLUMNS.accountStatus,
+  ]);
+  const custCol = (header, i) => {
+    const key = normalizeHeader_(header);
+    return customerData.columns[key] ? customerData.columns[key][i][0] : "";
+  };
+
+  const summary = { total: 0, neverMatched: 0, overdue: 0, unmatched: 0, highBalance: 0 };
+  const candidates = [];
+  let candidateTotal = 0;
+  const keepTop = offset + limit;
+  for (let i = 0; i < customerData.rowCount; i++) {
+    const account = normalizeIdentifier_(custCol(CUSTOMER_COLUMNS.account, i));
+    if (!account) continue;
+    const warehouseGroup = normalizeString_(custCol(CUSTOMER_COLUMNS.warehouseGroup, i));
+    if (!allowedGroups.has(normalizeGroupKey_(warehouseGroup))) continue;
+
+    const latest = latestByAccount[account.toLowerCase()] || null;
+    const daysSince = latest && latest.time
+      ? Math.floor((now - latest.time) / 86400000) : null;
+    const balance = toNumberOrString_(custCol(CUSTOMER_COLUMNS.balance, i));
+    const absBalance = typeof balance === "number" ? Math.abs(balance) : 0;
+    const neverMatched = !latest;
+    const overdue = !neverMatched && daysSince !== null && daysSince >= overdueDays;
+    const unmatched = Boolean(latest && latest.status === "غير مطابق");
+    const highBalance = absBalance >= 10000;
+
+    summary.total += 1;
+    if (neverMatched) summary.neverMatched += 1;
+    if (overdue) summary.overdue += 1;
+    if (unmatched) summary.unmatched += 1;
+    if (highBalance) summary.highBalance += 1;
+
+    if (type === "never" && !neverMatched) continue;
+    if (type === "overdue" && !overdue) continue;
+    if (type === "unmatched" && !unmatched) continue;
+    if (type === "high_balance" && !highBalance) continue;
+    if (type === "all" && !neverMatched && !overdue && !unmatched && !highBalance) continue;
+
+    const priority = roundTo_((neverMatched ? 100 : 0) + (unmatched ? 80 : 0) +
+      Math.min(daysSince || 0, 180) + Math.min(absBalance / 1000, 50), 1);
+    candidateTotal += 1;
+
+    // Keep only the highest-priority page window instead of building and
+    // sorting an object for every candidate in a large customer base.
+    let replaceIndex = -1;
+    if (candidates.length >= keepTop) {
+      if (!keepTop) continue;
+      replaceIndex = 0;
+      for (let j = 1; j < candidates.length; j++) {
+        if (candidates[j].priority < candidates[replaceIndex].priority) replaceIndex = j;
+      }
+      if (priority <= candidates[replaceIndex].priority) continue;
+    }
+
+    const reasons = [];
+    if (neverMatched) reasons.push("لم تتم مطابقته من قبل");
+    if (unmatched) reasons.push("آخر مطابقة غير مطابقة");
+    if (overdue) reasons.push("متأخر منذ " + daysSince + " يوم");
+    if (highBalance) reasons.push("مديونية مرتفعة");
+    const candidate = {
+      account: account,
+      name: normalizeString_(custCol(CUSTOMER_COLUMNS.name, i)),
+      warehouseGroup: warehouseGroup,
+      telephone: normalizeIdentifier_(custCol(CUSTOMER_COLUMNS.telephone, i)),
+      balance: balance,
+      workerName: normalizeString_(custCol(CUSTOMER_COLUMNS.workerName, i)),
+      accountStatus: normalizeString_(custCol(CUSTOMER_COLUMNS.accountStatus, i)),
+      lastMatchAt: latest && latest.time ? new Date(latest.time).toISOString() : "",
+      lastMatchStatus: latest ? latest.status : "",
+      lastDifferenceAmount: latest ? latest.differenceAmount : "",
+      daysSinceLastMatch: daysSince,
+      reasons: reasons,
+      priority: priority,
+    };
+    if (replaceIndex === -1) candidates.push(candidate);
+    else candidates[replaceIndex] = candidate;
+  }
+
+  candidates.sort((a, b) => b.priority - a.priority);
+  return {
+    ok: true,
+    items: candidates.slice(offset, offset + limit),
+    total: candidateTotal,
+    limit: limit,
+    offset: offset,
+    hasMore: offset + limit < candidateTotal,
+    summary: summary,
+    overdueDays: overdueDays,
+  };
+}
+
+function appendAuditLog_(actor, action, targetType, targetId, details) {
+  try {
+    const sheet = getOrCreateSheet_(CONFIG.AUDIT_LOG_SHEET_NAME);
+    ensureSheetHeaders_(sheet, AUDIT_LOG_HEADERS);
+    appendObjectRow_(sheet, AUDIT_LOG_HEADERS, {
+      audit_id: "A-" + Utilities.getUuid().slice(0, 8).toUpperCase(),
+      created_at: new Date(),
+      actor_username: actor ? normalizeString_(actor.username) : "",
+      actor_name: actor ? normalizeString_(actor.displayName) : "",
+      action: normalizeString_(action),
+      target_type: normalizeString_(targetType),
+      target_id: normalizeString_(targetId),
+      details_json: JSON.stringify(details || {}),
+    });
+  } catch (err) {
+    // Audit logging must never block the primary operation.
+  }
+}
+
+function adminListAuditLog_(req) {
+  const limit = Math.min(Math.max(Number(req.limit) || 50, 1), 100);
+  const offset = Math.max(Number(req.offset) || 0, 0);
+  const query = normalizeSearchText_(req.q);
+  const action = normalizeString_(req.actionType);
+  const sheet = getOrCreateSheet_(CONFIG.AUDIT_LOG_SHEET_NAME);
+  ensureSheetHeaders_(sheet, AUDIT_LOG_HEADERS);
+  const rows = readSheetColumns_(sheet, AUDIT_LOG_HEADERS);
+  const items = [];
+  let total = 0;
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i];
+    if (action && normalizeString_(row.action) !== action) continue;
+    if (query) {
+      const haystack = [row.audit_id, row.actor_username, row.actor_name,
+        row.action, row.target_type, row.target_id, row.details_json]
+        .map(normalizeSearchText_).join(" | ");
+      if (haystack.indexOf(query) === -1) continue;
+    }
+    if (total >= offset && items.length < limit) {
+      let details = {};
+      try { details = JSON.parse(normalizeString_(row.details_json) || "{}"); } catch (err) { details = {}; }
+      items.push({
+        auditId: normalizeString_(row.audit_id),
+        createdAt: dateToIso_(row.created_at),
+        actorUsername: normalizeString_(row.actor_username),
+        actorName: normalizeString_(row.actor_name),
+        action: normalizeString_(row.action),
+        targetType: normalizeString_(row.target_type),
+        targetId: normalizeString_(row.target_id),
+        details: details,
+      });
+    }
+    total += 1;
+  }
+  return { ok: true, items: items, total: total, limit: limit, offset: offset,
+    hasMore: offset + items.length < total };
 }
 
 function findMatchByClientRequestId_(sheet, clientRequestId) {
@@ -1112,6 +1625,18 @@ function parseOptionalInvoiceDate_(value) {
     throw httpError_("تاريخ آخر فاتورة لا يمكن أن يكون في المستقبل.", 400);
   }
   return parsed;
+}
+
+function toOptionalCoordinate_(value, min, max, fieldLabel) {
+  const number = toNullableNumber_(value);
+  if (number === null) {
+    if (value === null || value === undefined || normalizeString_(value) === "") return "";
+    throw httpError_(fieldLabel + " يجب أن يكون رقمًا.", 400);
+  }
+  if (number < min || number > max) {
+    throw httpError_(fieldLabel + " خارج النطاق المسموح.", 400);
+  }
+  return number;
 }
 
 function toOptionalNonNegativeNumber_(value, fieldLabel) {
@@ -1438,5 +1963,9 @@ function setupSheets() {
   if (!log) log = ss.insertSheet(CONFIG.MATCH_LOG_SHEET_NAME);
   ensureSheetHeaders_(log, MATCH_LOG_HEADERS);
 
-  return "Sheets are ready: Users, Match_Log";
+  let audit = ss.getSheetByName(CONFIG.AUDIT_LOG_SHEET_NAME);
+  if (!audit) audit = ss.insertSheet(CONFIG.AUDIT_LOG_SHEET_NAME);
+  ensureSheetHeaders_(audit, AUDIT_LOG_HEADERS);
+
+  return "Sheets are ready: Users, Match_Log, Audit_Log";
 }

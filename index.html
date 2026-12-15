@@ -6,7 +6,10 @@
   <meta name="theme-color" content="#0b2e35" />
   <meta name="description" content="لوحة مطابقة العملاء الميدانية" />
   <title>CSMatching | لوحة مطابقة العملاء</title>
-  <link rel="stylesheet" href="css/styles.css?v=20261215-4" />
+  <link rel="manifest" href="manifest.webmanifest" />
+  <link rel="icon" href="icons/icon.svg" />
+  <link rel="apple-touch-icon" href="icons/icon.svg" />
+  <link rel="stylesheet" href="css/styles.css?v=20261215-9" />
 </head>
 <body>
   <div class="app-shell">
@@ -38,9 +41,21 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
           <span>نموذج المطابقة</span>
         </a>
+        <a href="#worklist" class="nav-link" data-view-link="worklist">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6h9M12 12h9M12 18h9"/><path d="m3 6 1.5 1.5L7 5"/><path d="m3 12 1.5 1.5L7 11"/><path d="m3 18 1.5 1.5L7 17"/></svg>
+          <span>قائمة العمل</span>
+        </a>
+        <a href="#history" class="nav-link" data-view-link="history">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg>
+          <span>سجل المطابقات</span>
+        </a>
         <a href="#users" id="adminNavLink" class="nav-link hidden" data-view-link="users">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>
           <span>إدارة المستخدمين</span>
+        </a>
+        <a href="#audit" id="auditNavLink" class="nav-link hidden" data-view-link="audit">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg>
+          <span>سجل التدقيق</span>
         </a>
       </nav>
 
@@ -61,6 +76,10 @@
           <span id="sessionBadgeText">غير مسجل الدخول</span>
         </div>
       </header>
+
+      <div id="offlineBanner" class="offline-banner hidden" role="status">
+        لا يوجد اتصال بالإنترنت حاليًا. يمكنك مراجعة الشاشات وحفظ مسودة المطابقة على الجهاز، لكن الحفظ النهائي يحتاج اتصالًا.
+      </div>
 
       <main class="container">
         <section id="configWarning" class="card warning-card hidden">
@@ -126,6 +145,7 @@
               </ol>
             </article>
             <div class="overview-actions">
+              <button id="installAppBtn" class="btn btn-secondary hidden" type="button">تثبيت التطبيق على الجهاز</button>
               <button id="logoutBtn" class="btn btn-secondary" type="button">
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4"/><path d="m16 17 5-5-5-5"/><path d="M21 12H9"/></svg>
                 تسجيل خروج
@@ -155,6 +175,41 @@
                 <span>إضافة وتعديل الحسابات والأدوار ومجموعات المخازن.</span>
               </button>
             </div>
+
+            <section class="metrics-panel" aria-label="مؤشرات المطابقة">
+              <div class="metrics-head">
+                <div>
+                  <p class="section-kicker">مؤشرات الأداء</p>
+                  <h2>ملخص المطابقات</h2>
+                </div>
+                <button id="refreshMetricsBtn" class="btn btn-secondary btn-small" type="button">تحديث المؤشرات</button>
+              </div>
+              <div id="metricsMessage" class="message" aria-live="polite"></div>
+              <div class="metrics-grid">
+                <article><span>إجمالي المطابقات</span><strong id="metricTotal">-</strong></article>
+                <article><span>مطابقات اليوم</span><strong id="metricToday">-</strong></article>
+                <article><span>مطابقات الشهر</span><strong id="metricMonth">-</strong></article>
+                <article><span>نسبة المطابق</span><strong id="metricMatchRate">-</strong></article>
+                <article><span>غير مطابق</span><strong id="metricUnmatched">-</strong></article>
+                <article><span>متوسط الفرق المطلق</span><strong id="metricAvgDiff">-</strong></article>
+                <article><span>عملاء تمت مطابقتهم</span><strong id="metricUniqueCustomers">-</strong></article>
+                <article><span>تعديلات مديونية النظام</span><strong id="metricEdited">-</strong></article>
+              </div>
+              <div class="charts-grid">
+                <article class="chart-card">
+                  <h3>آخر 7 أيام</h3>
+                  <div id="metricsLast7" class="bar-chart"></div>
+                </article>
+                <article class="chart-card">
+                  <h3>حسب مجموعة المخزن</h3>
+                  <div id="metricsByWarehouse" class="rank-list"></div>
+                </article>
+                <article class="chart-card" id="metricsByUserCard">
+                  <h3>حسب المستخدم</h3>
+                  <div id="metricsByUser" class="rank-list"></div>
+                </article>
+              </div>
+            </section>
           </section>
 
           <section id="searchSection" class="card dashboard-card app-view hidden" data-view-section="search">
@@ -213,6 +268,7 @@
             </div>
             <div class="view-footer-actions">
               <button class="btn btn-secondary" type="button" data-go-view="search">بحث عن عميل آخر</button>
+              <a id="whatsappCustomerBtn" class="btn btn-secondary hidden" href="#" target="_blank" rel="noopener">مراسلة واتساب</a>
               <button class="btn btn-primary" type="button" data-go-view="match">الانتقال إلى نموذج المطابقة</button>
             </div>
           </section>
@@ -348,6 +404,17 @@
                 <textarea id="m_customerIssues" rows="3" placeholder="مشاكل خاصة بالعميل"></textarea>
               </label>
 
+              <div class="field full-width location-field">
+                <span>موقع الزيارة (اختياري)</span>
+                <div class="location-actions">
+                  <button id="captureLocationBtn" class="btn btn-secondary" type="button">تسجيل موقعي الحالي</button>
+                  <span id="locationStatus" class="muted">لم يتم تسجيل موقع الزيارة.</span>
+                </div>
+                <input id="m_visitLatitude" type="hidden" />
+                <input id="m_visitLongitude" type="hidden" />
+                <input id="m_visitLocationAccuracy" type="hidden" />
+              </div>
+
               <label class="field full-width">
                 <span>ملاحظات المطابقة <span class="req">*</span></span>
                 <textarea id="m_matchNotes" rows="4" placeholder="اكتب نتيجة المراجعة والملاحظات التي تم رصدها" required></textarea>
@@ -359,6 +426,104 @@
               </div>
             </form>
             <div id="saveMessage" class="message" aria-live="polite"></div>
+          </section>
+
+
+
+          <section id="worklistSection" class="card dashboard-card app-view hidden" data-view-section="worklist">
+            <div class="section-head">
+              <div class="section-title-wrap">
+                <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6h9M12 12h9M12 18h9"/><path d="m3 6 1.5 1.5L7 5"/><path d="m3 12 1.5 1.5L7 11"/><path d="m3 18 1.5 1.5L7 17"/></svg></span>
+                <div>
+                  <p class="section-kicker">أولويات المتابعة</p>
+                  <h2>قائمة عمل العملاء</h2>
+                  <p class="muted">عملاء يحتاجون مطابقة أو متابعة، مرتبون بالأولوية داخل مجموعات المخازن المسموح بها.</p>
+                </div>
+              </div>
+            </div>
+
+            <div class="user-stats" aria-label="ملخص قائمة العمل">
+              <article><span>إجمالي العملاء</span><strong id="worklistTotalStat">-</strong></article>
+              <article><span>لم تتم مطابقتهم</span><strong id="worklistNeverStat">-</strong></article>
+              <article><span>متأخرون</span><strong id="worklistOverdueStat">-</strong></article>
+              <article><span>آخر مطابقة غير مطابقة</span><strong id="worklistUnmatchedStat">-</strong></article>
+            </div>
+
+            <form id="worklistFilters" class="history-filters worklist-filters">
+              <label class="field">
+                <span>نوع الأولوية</span>
+                <select id="worklistType">
+                  <option value="all">كل الأولويات</option>
+                  <option value="never">لم تتم مطابقتهم</option>
+                  <option value="overdue">متأخرون</option>
+                  <option value="unmatched">آخر مطابقة غير مطابقة</option>
+                  <option value="high_balance">مديونية مرتفعة</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>التأخير بعد (يوم)</span>
+                <input id="worklistOverdueDays" type="number" min="1" max="3650" value="30" />
+              </label>
+              <button id="worklistSearchBtn" class="btn btn-primary" type="submit">تحديث القائمة</button>
+            </form>
+
+            <div id="worklistMessage" class="message" aria-live="polite"></div>
+            <div id="worklistList" class="history-list"></div>
+            <div class="pagination-bar">
+              <button id="worklistPrevBtn" class="btn btn-secondary btn-small" type="button">السابق</button>
+              <span id="worklistPageInfo">-</span>
+              <button id="worklistNextBtn" class="btn btn-secondary btn-small" type="button">التالي</button>
+            </div>
+          </section>
+
+          <section id="historySection" class="card dashboard-card app-view hidden" data-view-section="history">
+            <div class="section-head row-between">
+              <div class="section-title-wrap">
+                <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8"/><path d="M3 3v5h5"/><path d="M12 7v5l4 2"/></svg></span>
+                <div>
+                  <p class="section-kicker">المتابعة والتقارير</p>
+                  <h2>سجل المطابقات</h2>
+                  <p class="muted">راجع المطابقات المحفوظة وصفِّها وصدِّرها. القائم بالمطابقة يرى سجلاته، والأدمن يرى كل السجلات.</p>
+                </div>
+              </div>
+              <button id="exportMatchesBtn" class="btn btn-secondary" type="button">تصدير Excel/CSV</button>
+            </div>
+
+            <form id="historyFilters" class="history-filters">
+              <label class="field">
+                <span>بحث</span>
+                <input id="historySearch" type="search" placeholder="كود / اسم / هاتف / ملاحظة..." />
+              </label>
+              <label class="field">
+                <span>الحالة</span>
+                <select id="historyStatus">
+                  <option value="">كل الحالات</option>
+                  <option value="مطابق">مطابق</option>
+                  <option value="غير مطابق">غير مطابق</option>
+                </select>
+              </label>
+              <label class="field">
+                <span>مجموعة المخزن</span>
+                <input id="historyWarehouse" type="text" placeholder="مثال: WH1" />
+              </label>
+              <label class="field">
+                <span>من تاريخ</span>
+                <input id="historyDateFrom" type="date" />
+              </label>
+              <label class="field">
+                <span>إلى تاريخ</span>
+                <input id="historyDateTo" type="date" />
+              </label>
+              <button id="historySearchBtn" class="btn btn-primary" type="submit">بحث</button>
+            </form>
+
+            <div id="historyMessage" class="message" aria-live="polite"></div>
+            <div id="historyList" class="history-list"></div>
+            <div class="pagination-bar">
+              <button id="historyPrevBtn" class="btn btn-secondary btn-small" type="button">السابق</button>
+              <span id="historyPageInfo">-</span>
+              <button id="historyNextBtn" class="btn btn-secondary btn-small" type="button">التالي</button>
+            </div>
           </section>
 
           <section id="usersSection" class="card dashboard-card app-view hidden" data-view-section="users">
@@ -477,6 +642,44 @@
 
             <div id="usersList" class="users-list"></div>
           </section>
+
+          <section id="auditSection" class="card dashboard-card app-view hidden" data-view-section="audit">
+            <div class="section-head">
+              <div class="section-title-wrap">
+                <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10"/><path d="m9 12 2 2 4-4"/></svg></span>
+                <div>
+                  <p class="section-kicker">إدارة النظام</p>
+                  <h2>سجل التدقيق</h2>
+                  <p class="muted">تتبع إنشاء وتعديل وحذف المستخدمين، وإعادة كلمات المرور، وتعديلات مديونية النظام.</p>
+                </div>
+              </div>
+            </div>
+            <form id="auditFilters" class="history-filters worklist-filters">
+              <label class="field">
+                <span>بحث</span>
+                <input id="auditSearch" type="search" placeholder="مستخدم / عميل / تفاصيل..." />
+              </label>
+              <label class="field">
+                <span>نوع العملية</span>
+                <select id="auditActionType">
+                  <option value="">كل العمليات</option>
+                  <option value="user_created">إنشاء مستخدم</option>
+                  <option value="user_updated">تعديل مستخدم</option>
+                  <option value="user_password_reset">إعادة كلمة مرور</option>
+                  <option value="user_deleted">حذف مستخدم</option>
+                  <option value="system_balance_edited">تعديل مديونية النظام</option>
+                </select>
+              </label>
+              <button id="auditSearchBtn" class="btn btn-primary" type="submit">بحث</button>
+            </form>
+            <div id="auditMessage" class="message" aria-live="polite"></div>
+            <div id="auditList" class="history-list"></div>
+            <div class="pagination-bar">
+              <button id="auditPrevBtn" class="btn btn-secondary btn-small" type="button">السابق</button>
+              <span id="auditPageInfo">-</span>
+              <button id="auditNextBtn" class="btn btn-secondary btn-small" type="button">التالي</button>
+            </div>
+          </section>
         </section>
       </main>
 
@@ -486,7 +689,7 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261215-4"></script>
-  <script src="js/app.js?v=20261215-4"></script>
+  <script src="js/api.js?v=20261215-9"></script>
+  <script src="js/app.js?v=20261215-9"></script>
 </body>
 </html>

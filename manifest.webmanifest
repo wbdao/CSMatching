@@ -1,0 +1,20 @@
+{
+  "background_color": "#eef5f4",
+  "description": "لوحة مطابقة العملاء الميدانية",
+  "dir": "rtl",
+  "display": "standalone",
+  "icons": [
+    {
+      "src": "icons/icon.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ],
+  "lang": "ar",
+  "name": "CSMatching - مطابقة العملاء",
+  "scope": "./",
+  "short_name": "CSMatching",
+  "start_url": "./",
+  "theme_color": "#0b2e35"
+}
