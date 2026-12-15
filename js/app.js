@@ -1470,25 +1470,67 @@
         'حدّث Code.gs وانشر New version ثم حدّث الصفحة.</div>';
       return;
     }
-    const row = (label, value, cls = "") => `
-      <div class="trial-row ${cls}">
-        <span>${escapeHtml(label)}</span>
-        <strong>${escapeHtml(formatNumber(value ?? 0))}</strong>
+    const money = (value) => {
+      const n = Number(value) || 0;
+      if (!n) return "-";
+      const text = formatNumber(Math.abs(n));
+      return n < 0 ? `(${text})` : text;
+    };
+    const dayName = (dateText) => {
+      const date = new Date(dateText + "T00:00:00");
+      return Number.isNaN(date.getTime()) ? "-"
+        : date.toLocaleDateString("ar-EG", { weekday: "long" });
+    };
+    const dateLabel = (dateText) => {
+      const date = new Date(dateText + "T00:00:00");
+      return Number.isNaN(date.getTime()) ? dateText
+        : date.toLocaleDateString("en-GB");
+    };
+    const daily = Array.isArray(tb.daily) ? tb.daily : [];
+    const rows = daily.map((d) => `
+      <tr>
+        <td>${escapeHtml(dayName(d.date))}</td>
+        <td>${escapeHtml(dateLabel(d.date))}</td>
+        <td>${escapeHtml(money(d.opening))}</td>
+        <td>${escapeHtml(money(d.sales))}</td>
+        <td>${escapeHtml(money(d.returns))}</td>
+        <td>${escapeHtml(money(d.salesDiscount))}</td>
+        <td>${escapeHtml(money(d.netSales))}</td>
+        <td>${escapeHtml(money(d.discounts))}</td>
+        <td>${escapeHtml(money(d.transfers))}</td>
+        <td>${escapeHtml(money(d.cashCollection))}</td>
+        <td>${escapeHtml(money(d.chequeCollection))}</td>
+        <td>${escapeHtml(money(d.netCollections))}</td>
+        <td><strong>${escapeHtml(money(d.closing))}</strong></td>
+      </tr>`).join("");
+    els.trialBalance.innerHTML = `
+      <div class="trial-table-wrap">
+        <table class="trial-table">
+          <thead><tr>
+            <th>اليوم</th><th>التاريخ</th><th>أول المدة</th><th>مبيعات</th>
+            <th>مرتجعات</th><th>خصم مبيعات</th><th>صافي مبيعات</th>
+            <th>خصومات</th><th>نقل رصيد</th><th>تحصيل نقدي</th>
+            <th>تحصيل شيكات</th><th>صافي تحصيلات</th><th>آخر المدة</th>
+          </tr></thead>
+          <tbody>
+            ${rows || '<tr><td colspan="13">لا توجد حركات في الفترة المحددة.</td></tr>'}
+            <tr class="trial-total-row">
+              <td colspan="2">الإجمالي</td>
+              <td>${escapeHtml(money(tb.opening))}</td>
+              <td>${escapeHtml(money(tb.sales))}</td>
+              <td>${escapeHtml(money(tb.returns))}</td>
+              <td>${escapeHtml(money(tb.salesDiscount))}</td>
+              <td>${escapeHtml(money(tb.netSales))}</td>
+              <td>${escapeHtml(money(tb.discounts))}</td>
+              <td>${escapeHtml(money(tb.transfers))}</td>
+              <td>${escapeHtml(money(tb.cashCollection))}</td>
+              <td>${escapeHtml(money(tb.chequeCollection))}</td>
+              <td>${escapeHtml(money(tb.netCollections))}</td>
+              <td><strong>${escapeHtml(money(tb.closing))}</strong></td>
+            </tr>
+          </tbody>
+        </table>
       </div>`;
-    els.trialBalance.innerHTML =
-      row("رصيد أول المدة", tb.opening) +
-      row("مبيعات", tb.sales) +
-      row("مرتجعات", tb.returns) +
-      row("خصم مبيعات", tb.salesDiscount) +
-      row("صافي المبيعات", tb.netSales, "trial-net") +
-      row("تحصيل نقدي", tb.cashCollection) +
-      row("تحصيل شيكات", tb.chequeCollection) +
-      row("صافي التحصيلات", tb.netCollections, "trial-net") +
-      row("خصومات", tb.discounts) +
-      (tb.transfers ? row("نقل أرصدة", tb.transfers) : "") +
-      (tb.vendors ? row("موردين", tb.vendors) : "") +
-      (tb.other ? row("تسويات أخرى", tb.other) : "") +
-      row("رصيد آخر المدة", tb.closing, "trial-closing");
   }
 
   async function loadCustomerMovements(account) {
