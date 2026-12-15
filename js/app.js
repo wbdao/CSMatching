@@ -174,6 +174,16 @@
     els.worklistType = document.getElementById("worklistType");
     els.worklistOverdueDays = document.getElementById("worklistOverdueDays");
     els.worklistSearchBtn = document.getElementById("worklistSearchBtn");
+    els.worklistResetBtn = document.getElementById("worklistResetBtn");
+    els.worklistSearch = document.getElementById("worklistSearch");
+    els.worklistWarehouseGroup = document.getElementById("worklistWarehouseGroup");
+    els.worklistCustomerGroup = document.getElementById("worklistCustomerGroup");
+    els.worklistSegment = document.getElementById("worklistSegment");
+    els.worklistAccountStatus = document.getElementById("worklistAccountStatus");
+    els.worklistWorkerName = document.getElementById("worklistWorkerName");
+    els.worklistCompanyChain = document.getElementById("worklistCompanyChain");
+    els.worklistPaymentSchedule = document.getElementById("worklistPaymentSchedule");
+    els.worklistMinBalance = document.getElementById("worklistMinBalance");
     els.worklistMessage = document.getElementById("worklistMessage");
     els.worklistList = document.getElementById("worklistList");
     els.worklistPrevBtn = document.getElementById("worklistPrevBtn");
@@ -266,6 +276,12 @@
     });
     els.worklistNextBtn.addEventListener("click", () => {
       state.worklistOffset += state.worklistLimit;
+      loadCustomerWorklist(true);
+    });
+    els.worklistResetBtn.addEventListener("click", () => {
+      els.worklistFilters.reset();
+      els.worklistOverdueDays.value = "30";
+      state.worklistOffset = 0;
       loadCustomerWorklist(true);
     });
     els.auditFilters.addEventListener("submit", (e) => {
@@ -946,6 +962,15 @@
     setBusy(els.worklistSearchBtn, true, "جارٍ التحديث...");
     try {
       const res = await api.customerWorklist({
+        q: els.worklistSearch.value.trim(),
+        warehouseGroup: els.worklistWarehouseGroup.value,
+        customerGroup: els.worklistCustomerGroup.value,
+        segment: els.worklistSegment.value,
+        accountStatus: els.worklistAccountStatus.value,
+        workerName: els.worklistWorkerName.value,
+        companyChain: els.worklistCompanyChain.value,
+        paymentSchedule: els.worklistPaymentSchedule.value,
+        minBalance: Number(els.worklistMinBalance.value) || 0,
         type: els.worklistType.value,
         overdueDays: Number(els.worklistOverdueDays.value) || 30,
         limit: state.worklistLimit,
@@ -966,7 +991,27 @@
     }
   }
 
+  function fillWorklistFilterOptions(options) {
+    if (!options) return;
+    const fill = (select, values, allLabel) => {
+      if (!select || !Array.isArray(values)) return;
+      const current = select.value;
+      select.innerHTML = `<option value="">${escapeHtml(allLabel)}</option>` +
+        values.map((value) =>
+          `<option value="${escapeAttr(value)}">${escapeHtml(value)}</option>`).join("");
+      select.value = values.includes(current) ? current : "";
+    };
+    fill(els.worklistWarehouseGroup, options.warehouseGroups, "كل المخازن");
+    fill(els.worklistCustomerGroup, options.customerGroups, "كل المجموعات");
+    fill(els.worklistSegment, options.segments, "كل الشرائح");
+    fill(els.worklistAccountStatus, options.accountStatuses, "كل الحالات");
+    fill(els.worklistWorkerName, options.workerNames, "كل الموظفين");
+    fill(els.worklistCompanyChain, options.companyChains, "كل السلاسل");
+    fill(els.worklistPaymentSchedule, options.paymentSchedules, "كل الجداول");
+  }
+
   function renderCustomerWorklist(res) {
+    fillWorklistFilterOptions(res.filterOptions);
     const items = Array.isArray(res.items) ? res.items : [];
     const summary = res.summary || {};
     els.worklistTotalStat.textContent = formatNumber(summary.total ?? 0);
@@ -988,6 +1033,10 @@
                 ${item.telephone ? `<span>الهاتف: ${escapeHtml(item.telephone)}</span>` : ""}
                 <span>آخر مطابقة: ${item.lastMatchAt ? escapeHtml(formatAdminDate(item.lastMatchAt)) : "لا توجد"}</span>
                 ${item.lastMatchStatus ? `<span>الحالة: ${escapeHtml(item.lastMatchStatus)}</span>` : ""}
+                ${item.customerGroup ? `<span>مجموعة العميل: ${escapeHtml(item.customerGroup)}</span>` : ""}
+                ${item.segment ? `<span>الشريحة: ${escapeHtml(item.segment)}</span>` : ""}
+                ${item.workerName ? `<span>الموظف: ${escapeHtml(item.workerName)}</span>` : ""}
+                ${item.accountStatus ? `<span>حالة الحساب: ${escapeHtml(item.accountStatus)}</span>` : ""}
               </div>
               <div class="reason-list">
                 ${(item.reasons || []).map((reason) => `<span>${escapeHtml(reason)}</span>`).join("")}

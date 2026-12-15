@@ -1415,6 +1415,17 @@ function customerWorklist_(req, user) {
   const offset = Math.max(Number(req.offset) || 0, 0);
   const allowedGroups = new Set((user.warehouseGroups || []).map(normalizeGroupKey_));
   const now = Date.now();
+  const query = normalizeSearchText_(req.q);
+  const filters = {
+    warehouseGroup: normalizeGroupKey_(req.warehouseGroup),
+    customerGroup: normalizeString_(req.customerGroup).toLowerCase(),
+    segment: normalizeString_(req.segment).toLowerCase(),
+    accountStatus: normalizeString_(req.accountStatus).toLowerCase(),
+    workerName: normalizeString_(req.workerName).toLowerCase(),
+    companyChain: normalizeString_(req.companyChain).toLowerCase(),
+    paymentSchedule: normalizeString_(req.paymentSchedule).toLowerCase(),
+    minBalance: Math.max(Number(req.minBalance) || 0, 0),
+  };
 
   const matchSheet = getAppSheet_(CONFIG.MATCH_LOG_SHEET_NAME);
   ensureSheetHeaders_(matchSheet, MATCH_LOG_HEADERS);
@@ -1442,7 +1453,9 @@ function customerWorklist_(req, user) {
   const customerData = readSheetColumnArrays_(customerSheet, [
     CUSTOMER_COLUMNS.account, CUSTOMER_COLUMNS.name, CUSTOMER_COLUMNS.warehouseGroup,
     CUSTOMER_COLUMNS.telephone, CUSTOMER_COLUMNS.balance, CUSTOMER_COLUMNS.workerName,
-    CUSTOMER_COLUMNS.accountStatus,
+    CUSTOMER_COLUMNS.accountStatus, CUSTOMER_COLUMNS.customerGroup,
+    CUSTOMER_COLUMNS.segment, CUSTOMER_COLUMNS.companyChain,
+    CUSTOMER_COLUMNS.paymentSchedule, CUSTOMER_COLUMNS.unifiedName,
   ]);
   const custCol = (header, i) => {
     const key = normalizeHeader_(header);
@@ -1450,6 +1463,15 @@ function customerWorklist_(req, user) {
   };
 
   const summary = { total: 0, neverMatched: 0, overdue: 0, unmatched: 0, highBalance: 0 };
+  const filterOptionSets = {
+    warehouseGroups: new Set(), customerGroups: new Set(), segments: new Set(),
+    accountStatuses: new Set(), workerNames: new Set(), companyChains: new Set(),
+    paymentSchedules: new Set(),
+  };
+  const addOption = (set, value) => {
+    const clean = normalizeString_(value);
+    if (clean) set.add(clean);
+  };
   const candidates = [];
   let candidateTotal = 0;
   const keepTop = offset + limit;
@@ -1458,6 +1480,42 @@ function customerWorklist_(req, user) {
     if (!account) continue;
     const warehouseGroup = normalizeString_(custCol(CUSTOMER_COLUMNS.warehouseGroup, i));
     if (!allowedGroups.has(normalizeGroupKey_(warehouseGroup))) continue;
+
+    const customerGroup = normalizeString_(custCol(CUSTOMER_COLUMNS.customerGroup, i));
+    const segment = normalizeString_(custCol(CUSTOMER_COLUMNS.segment, i));
+    const accountStatus = normalizeString_(custCol(CUSTOMER_COLUMNS.accountStatus, i));
+    const workerName = normalizeString_(custCol(CUSTOMER_COLUMNS.workerName, i));
+    const companyChain = normalizeString_(custCol(CUSTOMER_COLUMNS.companyChain, i));
+    const paymentSchedule = normalizeString_(custCol(CUSTOMER_COLUMNS.paymentSchedule, i));
+    addOption(filterOptionSets.warehouseGroups, warehouseGroup);
+    addOption(filterOptionSets.customerGroups, customerGroup);
+    addOption(filterOptionSets.segments, segment);
+    addOption(filterOptionSets.accountStatuses, accountStatus);
+    addOption(filterOptionSets.workerNames, workerName);
+    addOption(filterOptionSets.companyChains, companyChain);
+    addOption(filterOptionSets.paymentSchedules, paymentSchedule);
+
+    if (filters.warehouseGroup &&
+        normalizeGroupKey_(warehouseGroup) !== filters.warehouseGroup) continue;
+    if (filters.customerGroup &&
+        customerGroup.toLowerCase() !== filters.customerGroup) continue;
+    if (filters.segment && segment.toLowerCase() !== filters.segment) continue;
+    if (filters.accountStatus &&
+        accountStatus.toLowerCase() !== filters.accountStatus) continue;
+    if (filters.workerName && workerName.toLowerCase() !== filters.workerName) continue;
+    if (filters.companyChain &&
+        companyChain.toLowerCase() !== filters.companyChain) continue;
+    if (filters.paymentSchedule &&
+        paymentSchedule.toLowerCase() !== filters.paymentSchedule) continue;
+    if (query) {
+      const haystack = normalizeSearchText_([
+        account,
+        custCol(CUSTOMER_COLUMNS.name, i),
+        custCol(CUSTOMER_COLUMNS.unifiedName, i),
+        custCol(CUSTOMER_COLUMNS.telephone, i),
+      ].join(" | "));
+      if (haystack.indexOf(query) === -1) continue;
+    }
 
     const latest = latestByAccount[account.toLowerCase()] || null;
     const daysSince = latest && latest.time
@@ -1468,6 +1526,7 @@ function customerWorklist_(req, user) {
     const overdue = !neverMatched && daysSince !== null && daysSince >= overdueDays;
     const unmatched = Boolean(latest && latest.status === "غير مطابق");
     const highBalance = absBalance >= 10000;
+    if (filters.minBalance && absBalance < filters.minBalance) continue;
 
     summary.total += 1;
     if (neverMatched) summary.neverMatched += 1;
@@ -1508,8 +1567,12 @@ function customerWorklist_(req, user) {
       warehouseGroup: warehouseGroup,
       telephone: normalizeIdentifier_(custCol(CUSTOMER_COLUMNS.telephone, i)),
       balance: balance,
-      workerName: normalizeString_(custCol(CUSTOMER_COLUMNS.workerName, i)),
-      accountStatus: normalizeString_(custCol(CUSTOMER_COLUMNS.accountStatus, i)),
+      workerName: workerName,
+      accountStatus: accountStatus,
+      customerGroup: customerGroup,
+      segment: segment,
+      companyChain: companyChain,
+      paymentSchedule: paymentSchedule,
       lastMatchAt: latest && latest.time ? new Date(latest.time).toISOString() : "",
       lastMatchStatus: latest ? latest.status : "",
       lastDifferenceAmount: latest ? latest.differenceAmount : "",
@@ -1531,6 +1594,15 @@ function customerWorklist_(req, user) {
     hasMore: offset + limit < candidateTotal,
     summary: summary,
     overdueDays: overdueDays,
+    filterOptions: {
+      warehouseGroups: Array.from(filterOptionSets.warehouseGroups).sort(),
+      customerGroups: Array.from(filterOptionSets.customerGroups).sort(),
+      segments: Array.from(filterOptionSets.segments).sort(),
+      accountStatuses: Array.from(filterOptionSets.accountStatuses).sort(),
+      workerNames: Array.from(filterOptionSets.workerNames).sort(),
+      companyChains: Array.from(filterOptionSets.companyChains).sort(),
+      paymentSchedules: Array.from(filterOptionSets.paymentSchedules).sort(),
+    },
   };
 }
 
