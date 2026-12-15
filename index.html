@@ -38,6 +38,10 @@
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
           <span>نموذج المطابقة</span>
         </a>
+        <a href="#usersSection" id="adminNavLink" class="nav-link hidden">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg>
+          <span>إدارة المستخدمين</span>
+        </a>
       </nav>
 
       <div class="sidebar-note">
@@ -326,6 +330,123 @@
               </div>
             </form>
             <div id="saveMessage" class="message" aria-live="polite"></div>
+          </section>
+
+          <section id="usersSection" class="card dashboard-card hidden">
+            <div class="section-head row-between">
+              <div class="section-title-wrap">
+                <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6"/><path d="M22 11h-6"/></svg></span>
+                <div>
+                  <p class="section-kicker">إدارة النظام · للأدمن فقط</p>
+                  <h2>إدارة المستخدمين</h2>
+                  <p class="muted">أنشئ حسابات القائمين بالمطابقة، وحدد أدوارهم ومجموعات المخازن المسموح بها.</p>
+                </div>
+              </div>
+              <button id="addUserBtn" class="btn btn-primary" type="button">+ إضافة مستخدم</button>
+            </div>
+
+            <div class="user-stats" aria-label="إحصاءات المستخدمين">
+              <article><span>إجمالي المستخدمين</span><strong id="usersTotalStat">-</strong></article>
+              <article><span>المفعّلون</span><strong id="usersActiveStat">-</strong></article>
+              <article><span>الأدمن</span><strong id="usersAdminStat">-</strong></article>
+              <article><span>الموقوفون</span><strong id="usersInactiveStat">-</strong></article>
+            </div>
+
+            <div class="users-toolbar">
+              <label class="field">
+                <span class="sr-only">بحث في المستخدمين</span>
+                <input id="userAdminSearch" type="search" placeholder="ابحث بالاسم أو اسم المستخدم أو مجموعة المخزن..." />
+              </label>
+              <label class="field">
+                <span class="sr-only">تصفية المستخدمين</span>
+                <select id="userAdminFilter">
+                  <option value="all">كل المستخدمين</option>
+                  <option value="active">المفعّلون فقط</option>
+                  <option value="inactive">الموقوفون فقط</option>
+                  <option value="admin">الأدمن فقط</option>
+                  <option value="matcher">القائمون بالمطابقة فقط</option>
+                </select>
+              </label>
+              <button id="refreshUsersBtn" class="btn btn-secondary" type="button">تحديث القائمة</button>
+            </div>
+
+            <div id="userAdminMessage" class="message" aria-live="polite"></div>
+
+            <div id="userEditorPanel" class="admin-panel hidden">
+              <div class="admin-panel-head">
+                <div>
+                  <h3 id="userEditorTitle">إضافة مستخدم</h3>
+                  <p class="muted">كلمات المرور تُحفظ مهششة، ولا تظهر في قائمة المستخدمين.</p>
+                </div>
+              </div>
+              <form id="userEditorForm" class="form-grid" novalidate>
+                <label class="field">
+                  <span>اسم المستخدم <span class="req">*</span></span>
+                  <input id="u_username" type="text" autocomplete="off" placeholder="مثال: matcher01" required />
+                  <small class="hint">حروف إنجليزية صغيرة وأرقام، ولا يمكن تغييره بعد الإنشاء.</small>
+                </label>
+                <label class="field">
+                  <span>اسم العرض <span class="req">*</span></span>
+                  <input id="u_displayName" type="text" autocomplete="off" placeholder="الاسم الظاهر في النظام" required />
+                </label>
+                <label class="field" id="u_passwordField">
+                  <span>كلمة المرور <span class="req">*</span></span>
+                  <input id="u_password" type="password" autocomplete="new-password" placeholder="8 أحرف على الأقل" />
+                </label>
+                <label class="field">
+                  <span>مجموعات المخازن <span class="req">*</span></span>
+                  <input id="u_warehouseGroups" type="text" autocomplete="off" placeholder="مثال: WH1,WH2" required />
+                  <small class="hint">افصل بين المجموعات بفاصلة.</small>
+                </label>
+                <label class="field">
+                  <span>الدور</span>
+                  <select id="u_role">
+                    <option value="matcher">قائم بالمطابقة</option>
+                    <option value="admin">أدمن</option>
+                  </select>
+                </label>
+                <label class="field">
+                  <span>حالة الحساب</span>
+                  <select id="u_isActive">
+                    <option value="true">مفعّل</option>
+                    <option value="false">موقوف</option>
+                  </select>
+                </label>
+                <div class="form-actions full-width admin-form-actions">
+                  <button id="cancelUserEditorBtn" class="btn btn-secondary" type="button">إلغاء</button>
+                  <button id="saveUserBtn" class="btn btn-primary" type="submit">حفظ المستخدم</button>
+                </div>
+              </form>
+            </div>
+
+            <div id="userPasswordPanel" class="admin-panel hidden">
+              <div class="admin-panel-head">
+                <div>
+                  <h3>إعادة تعيين كلمة المرور</h3>
+                  <p class="muted">سيتم إلغاء جلسات المستخدم الحالية بعد تغيير كلمة المرور.</p>
+                </div>
+              </div>
+              <form id="userPasswordForm" class="form-grid" novalidate>
+                <label class="field">
+                  <span>المستخدم</span>
+                  <input id="u_resetUsername" type="text" readonly class="readonly-input" />
+                </label>
+                <label class="field">
+                  <span>كلمة المرور الجديدة <span class="req">*</span></span>
+                  <input id="u_newPassword" type="password" autocomplete="new-password" placeholder="8 أحرف على الأقل" required />
+                </label>
+                <label class="field">
+                  <span>تأكيد كلمة المرور <span class="req">*</span></span>
+                  <input id="u_confirmPassword" type="password" autocomplete="new-password" placeholder="أعد كتابة كلمة المرور" required />
+                </label>
+                <div class="form-actions full-width admin-form-actions">
+                  <button id="cancelUserPasswordBtn" class="btn btn-secondary" type="button">إلغاء</button>
+                  <button id="saveUserPasswordBtn" class="btn btn-primary" type="submit">تغيير كلمة المرور</button>
+                </div>
+              </form>
+            </div>
+
+            <div id="usersList" class="users-list"></div>
           </section>
         </section>
       </main>

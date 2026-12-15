@@ -156,6 +156,26 @@ function handleRequest_(method, e) {
       case "saveMatch":
         result = saveMatch_(req, user);
         break;
+      case "adminListUsers":
+        requireAdminUser_(user);
+        result = adminListUsers_();
+        break;
+      case "adminCreateUser":
+        requireAdminUser_(user);
+        result = adminCreateUser_(req, user);
+        break;
+      case "adminUpdateUser":
+        requireAdminUser_(user);
+        result = adminUpdateUser_(req, user);
+        break;
+      case "adminResetUserPassword":
+        requireAdminUser_(user);
+        result = adminResetUserPassword_(req, user);
+        break;
+      case "adminDeleteUser":
+        requireAdminUser_(user);
+        result = adminDeleteUser_(req, user);
+        break;
       default:
         return jsonResponse_({ ok: false, message: `Unknown action: ${action}` }, 400);
     }
@@ -393,7 +413,7 @@ function buildUserFromRow_(row) {
   const username = normalizeString_(row.username);
   const displayName = normalizeString_(row.display_name) || username;
   const warehouseGroups = parseWarehouseGroups_(row.warehouse_groups || row.warehouse_group || row["Warehouse Group"]);
-  const role = normalizeString_(row.role) || "matcher";
+  const role = normalizeRole_(row.role);
   const tokenVersion = Number(row.token_version || 0);
 
   return {
@@ -411,8 +431,301 @@ function sanitizeUser_(user) {
     username: user.username,
     displayName: user.displayName,
     warehouseGroups: user.warehouseGroups,
-    role: user.role || "matcher",
+    role: normalizeRole_(user.role),
+    isActive: Boolean(user.isActive),
   };
+}
+
+/* =========================
+ * User management (admin only)
+ * ========================= */
+
+function requireAdminUser_(user) {
+  if (!user || normalizeRole_(user.role) !== "admin") {
+    throw httpError_("هذه العملية متاحة لحسابات الأدمن فقط.", 403);
+  }
+  return true;
+}
+
+function normalizeRole_(role) {
+  return normalizeString_(role).toLowerCase() === "admin" ? "admin" : "matcher";
+}
+
+function validateManagedUsername_(value) {
+  const username = normalizeString_(value).toLowerCase();
+  if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(username)) {
+    throw httpError_("اسم المستخدم يجب أن يكون من 3 إلى 40 حرفًا إنجليزيًا أو رقمًا، ويمكن استخدام النقطة والشرطة والشرطة السفلية.", 400);
+  }
+  return username;
+}
+
+function validateManagedPassword_(value, username) {
+  const password = String(value || "").trim();
+  if (password.length < 8 || password.length > 128) {
+    throw httpError_("كلمة المرور يجب أن تكون من 8 إلى 128 حرفًا.", 400);
+  }
+  if (password.toLowerCase() === normalizeString_(username).toLowerCase()) {
+    throw httpError_("كلمة المرور لا يمكن أن تكون نفس اسم المستخدم.", 400);
+  }
+  return password;
+}
+
+function validateManagedDisplayName_(value) {
+  const displayName = normalizeString_(value);
+  if (!displayName || displayName.length > 100) {
+    throw httpError_("اسم العرض مطلوب وبحد أقصى 100 حرف.", 400);
+  }
+  return displayName;
+}
+
+function validateManagedWarehouseGroups_(value) {
+  const rawGroups = parseWarehouseGroups_(value);
+  const seen = new Set();
+  const groups = [];
+  rawGroups.forEach((group) => {
+    const clean = normalizeString_(group).replace(/\s+/g, " ");
+    const key = normalizeGroupKey_(clean);
+    if (!key || seen.has(key)) return;
+    if (clean.length > 30 || !/^[\p{L}\p{N}][\p{L}\p{N} _-]*$/u.test(clean)) {
+      throw httpError_("صيغة مجموعة مخزن غير صالحة: " + clean, 400);
+    }
+    seen.add(key);
+    groups.push(clean);
+  });
+  if (!groups.length) {
+    throw httpError_("حدد مجموعة مخزن واحدة على الأقل للمستخدم.", 400);
+  }
+  if (groups.length > 50) {
+    throw httpError_("عدد مجموعات المخازن أكبر من الحد المسموح.", 400);
+  }
+  return groups;
+}
+
+function validateManagedRole_(value) {
+  const role = normalizeString_(value).toLowerCase();
+  if (role !== "admin" && role !== "matcher") {
+    throw httpError_("الدور يجب أن يكون admin أو matcher.", 400);
+  }
+  return role;
+}
+
+function getUsersSheetForAdmin_() {
+  const sheet = getAppSheet_(CONFIG.USERS_SHEET_NAME);
+  ensureSheetHeaders_(sheet, USER_HEADERS);
+  return sheet;
+}
+
+function publicAdminUser_(row) {
+  const user = buildUserFromRow_(row);
+  let lastLoginAt = "";
+  if (row.last_login_at instanceof Date) {
+    lastLoginAt = row.last_login_at.toISOString();
+  } else {
+    lastLoginAt = normalizeString_(row.last_login_at);
+  }
+  return {
+    username: user.username,
+    displayName: user.displayName,
+    warehouseGroups: user.warehouseGroups,
+    role: normalizeRole_(user.role),
+    isActive: Boolean(user.isActive),
+    lastLoginAt: lastLoginAt,
+    hasPasswordHash: Boolean(normalizeString_(row.password_hash)),
+    hasLegacyPassword: Boolean(normalizeString_(row.password)),
+  };
+}
+
+function readManagedUsers_(sheet) {
+  return readSheetObjects_(sheet)
+    .filter((row) => normalizeString_(row.username))
+    .map((row) => ({ row: row, user: publicAdminUser_(row) }));
+}
+
+function findManagedUser_(entries, username) {
+  const target = normalizeString_(username).toLowerCase();
+  const matches = entries.filter((entry) => entry.user.username.toLowerCase() === target);
+  if (matches.length > 1) {
+    throw httpError_("يوجد أكثر من صف بنفس اسم المستخدم في تبويب Users. راجع البيانات يدويًا قبل التعديل.", 409);
+  }
+  return matches[0] || null;
+}
+
+function countActiveAdmins_(entries) {
+  return entries.filter((entry) => entry.user.isActive && entry.user.role === "admin").length;
+}
+
+function assertManagedUserChangeAllowed_(actor, target, nextRole, nextIsActive, isDelete) {
+  const isSelf = actor.username.toLowerCase() === target.username.toLowerCase();
+  const removesAdminAccess = target.isActive && target.role === "admin" &&
+    (isDelete || !nextIsActive || nextRole !== "admin");
+
+  if (isSelf && isDelete) {
+    throw httpError_("لا يمكنك حذف حسابك الحالي.", 400);
+  }
+  if (isSelf && !nextIsActive) {
+    throw httpError_("لا يمكنك تعطيل حسابك الحالي.", 400);
+  }
+  if (isSelf && target.role === "admin" && nextRole !== "admin") {
+    throw httpError_("لا يمكنك إزالة صلاحية الأدمن من حسابك الحالي.", 400);
+  }
+  return removesAdminAccess;
+}
+
+function assertNotLastActiveAdmin_(entries, removesAdminAccess) {
+  if (removesAdminAccess && countActiveAdmins_(entries) <= 1) {
+    throw httpError_("لا يمكن تعطيل أو حذف أو تخفيض صلاحية آخر أدمن مفعّل في النظام.", 400);
+  }
+}
+
+function setManagedUserCell_(sheet, rowNumber, header, value) {
+  const headers = sheet.getRange(1, 1, 1, sheet.getLastColumn()).getValues()[0]
+    .map((h) => normalizeHeader_(h));
+  const col = headers.indexOf(normalizeHeader_(header));
+  if (col === -1) throw httpError_("عمود المستخدمين المطلوب غير موجود: " + header, 500);
+  sheet.getRange(rowNumber, col + 1).setValue(sanitizeSheetCellValue_(value));
+}
+
+function withUserManagementLock_(callback) {
+  const lock = LockService.getScriptLock();
+  lock.waitLock(30000);
+  try {
+    return callback();
+  } finally {
+    lock.releaseLock();
+  }
+}
+
+function adminListUsers_() {
+  const sheet = getUsersSheetForAdmin_();
+  const users = readManagedUsers_(sheet).map((entry) => entry.user);
+  users.sort((a, b) => {
+    if (a.role !== b.role) return a.role === "admin" ? -1 : 1;
+    if (a.isActive !== b.isActive) return a.isActive ? -1 : 1;
+    return a.displayName.localeCompare(b.displayName, "ar");
+  });
+  return { ok: true, users: users };
+}
+
+function adminCreateUser_(req, actor) {
+  const input = req.user && typeof req.user === "object" ? req.user : req;
+  const username = validateManagedUsername_(input.username);
+  const displayName = validateManagedDisplayName_(input.displayName || input.display_name);
+  const warehouseGroups = validateManagedWarehouseGroups_(input.warehouseGroups || input.warehouse_groups);
+  const role = validateManagedRole_(input.role || "matcher");
+  const isActive = parseBooleanLike_(input.isActive != null ? input.isActive : input.is_active, true);
+  const password = validateManagedPassword_(input.password, username);
+
+  return withUserManagementLock_(function () {
+    const sheet = getUsersSheetForAdmin_();
+    const entries = readManagedUsers_(sheet);
+    if (findManagedUser_(entries, username)) {
+      throw httpError_("اسم المستخدم موجود بالفعل.", 409);
+    }
+
+    appendObjectRow_(sheet, USER_HEADERS, {
+      username: username,
+      password: "",
+      password_hash: hashPasswordForUser(username, password),
+      display_name: displayName,
+      warehouse_groups: warehouseGroups.join(","),
+      is_active: isActive,
+      role: role,
+      last_login_at: "",
+      token_version: 0,
+    });
+
+    const created = findManagedUser_(readManagedUsers_(sheet), username);
+    return {
+      ok: true,
+      message: "تم إنشاء المستخدم بنجاح.",
+      user: created ? created.user : null,
+    };
+  });
+}
+
+function adminUpdateUser_(req, actor) {
+  const input = req.user && typeof req.user === "object" ? req.user : req;
+  const username = validateManagedUsername_(input.username);
+  const displayName = validateManagedDisplayName_(input.displayName || input.display_name);
+  const warehouseGroups = validateManagedWarehouseGroups_(input.warehouseGroups || input.warehouse_groups);
+  const role = validateManagedRole_(input.role || "matcher");
+  const isActive = parseBooleanLike_(input.isActive != null ? input.isActive : input.is_active, false);
+
+  return withUserManagementLock_(function () {
+    const sheet = getUsersSheetForAdmin_();
+    const entries = readManagedUsers_(sheet);
+    const targetEntry = findManagedUser_(entries, username);
+    if (!targetEntry) throw httpError_("المستخدم غير موجود.", 404);
+
+    const removesAdminAccess = assertManagedUserChangeAllowed_(
+      actor, targetEntry.user, role, isActive, false
+    );
+    assertNotLastActiveAdmin_(entries, removesAdminAccess);
+
+    const rowNumber = targetEntry.row.__rowNumber;
+    setManagedUserCell_(sheet, rowNumber, "display_name", displayName);
+    setManagedUserCell_(sheet, rowNumber, "warehouse_groups", warehouseGroups.join(","));
+    setManagedUserCell_(sheet, rowNumber, "role", role);
+    setManagedUserCell_(sheet, rowNumber, "is_active", isActive);
+
+    // Revoke existing sessions when access is reduced. Group and role
+    // changes are also read fresh on every authenticated request.
+    if (!isActive || (targetEntry.user.role === "admin" && role !== "admin")) {
+      incrementUserTokenVersion_(username);
+    }
+
+    const updated = findManagedUser_(readManagedUsers_(sheet), username);
+    return {
+      ok: true,
+      message: "تم تحديث المستخدم بنجاح.",
+      user: updated ? updated.user : null,
+    };
+  });
+}
+
+function adminResetUserPassword_(req, actor) {
+  const username = validateManagedUsername_(req.username);
+  const password = validateManagedPassword_(req.newPassword || req.password, username);
+
+  return withUserManagementLock_(function () {
+    const sheet = getUsersSheetForAdmin_();
+    const entries = readManagedUsers_(sheet);
+    const targetEntry = findManagedUser_(entries, username);
+    if (!targetEntry) throw httpError_("المستخدم غير موجود.", 404);
+
+    const rowNumber = targetEntry.row.__rowNumber;
+    setManagedUserCell_(sheet, rowNumber, "password_hash", hashPasswordForUser(username, password));
+    setManagedUserCell_(sheet, rowNumber, "password", "");
+    incrementUserTokenVersion_(username);
+    clearFailedLogins_(username);
+
+    return {
+      ok: true,
+      message: actor.username.toLowerCase() === username
+        ? "تم تغيير كلمة المرور. ستحتاج إلى تسجيل الدخول مرة أخرى."
+        : "تمت إعادة تعيين كلمة المرور وإلغاء جلسات المستخدم الحالية.",
+    };
+  });
+}
+
+function adminDeleteUser_(req, actor) {
+  const username = validateManagedUsername_(req.username);
+
+  return withUserManagementLock_(function () {
+    const sheet = getUsersSheetForAdmin_();
+    const entries = readManagedUsers_(sheet);
+    const targetEntry = findManagedUser_(entries, username);
+    if (!targetEntry) throw httpError_("المستخدم غير موجود.", 404);
+
+    const removesAdminAccess = assertManagedUserChangeAllowed_(
+      actor, targetEntry.user, targetEntry.user.role, targetEntry.user.isActive, true
+    );
+    assertNotLastActiveAdmin_(entries, removesAdminAccess);
+
+    sheet.deleteRow(targetEntry.row.__rowNumber);
+    clearFailedLogins_(username);
+    return { ok: true, message: "تم حذف المستخدم بنجاح." };
+  });
 }
 
 function createSessionToken_(user) {

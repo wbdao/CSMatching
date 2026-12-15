@@ -120,4 +120,19 @@ const api = {
   saveMatch(match) {
     return apiPost("saveMatch", { match });
   },
+  adminListUsers() {
+    return apiPost("adminListUsers");
+  },
+  adminCreateUser(user) {
+    return apiPost("adminCreateUser", { user });
+  },
+  adminUpdateUser(user) {
+    return apiPost("adminUpdateUser", { user });
+  },
+  adminResetUserPassword(username, newPassword) {
+    return apiPost("adminResetUserPassword", { username, newPassword });
+  },
+  adminDeleteUser(username) {
+    return apiPost("adminDeleteUser", { username });
+  },
 };
