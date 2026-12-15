@@ -1011,10 +1011,10 @@
     };
     fill(els.worklistWarehouseGroup, options.warehouseGroups, "كل المخازن");
     fill(els.worklistCustomerGroup, options.customerGroups, "كل المجموعات");
-    fill(els.worklistSegment, options.segments, "كل الشرائح");
+    fill(els.worklistSegment, options.segments, "كل المحافظات");
     fill(els.worklistAccountStatus, options.accountStatuses, "كل الحالات");
     fill(els.worklistWorkerName, options.workerNames, "كل الموظفين");
-    fill(els.worklistCompanyChain, options.companyChains, "كل السلاسل");
+    fill(els.worklistCompanyChain, options.companyChains, "كل المراكز");
     fill(els.worklistPaymentSchedule, options.paymentSchedules, "كل الجداول");
   }
 
@@ -1041,8 +1041,9 @@
                 ${item.telephone ? `<span>الهاتف: ${escapeHtml(item.telephone)}</span>` : ""}
                 <span>آخر مطابقة: ${item.lastMatchAt ? escapeHtml(formatAdminDate(item.lastMatchAt)) : "لا توجد"}</span>
                 ${item.lastMatchStatus ? `<span>الحالة: ${escapeHtml(item.lastMatchStatus)}</span>` : ""}
+                ${item.companyChain ? `<span>المركز: ${escapeHtml(item.companyChain)}</span>` : ""}
                 ${item.customerGroup ? `<span>مجموعة العميل: ${escapeHtml(item.customerGroup)}</span>` : ""}
-                ${item.segment ? `<span>الشريحة: ${escapeHtml(item.segment)}</span>` : ""}
+                ${item.segment ? `<span>المحافظة: ${escapeHtml(item.segment)}</span>` : ""}
                 ${item.workerName ? `<span>الموظف: ${escapeHtml(item.workerName)}</span>` : ""}
                 ${item.accountStatus ? `<span>حالة الحساب: ${escapeHtml(item.accountStatus)}</span>` : ""}
               </div>
