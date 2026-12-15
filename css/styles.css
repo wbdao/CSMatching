@@ -1149,3 +1149,13 @@ body:not(.is-authenticated) .sidebar-nav { opacity: 0.45; pointer-events: none; 
 .trial-net { background: var(--primary-soft); font-weight: 800; }
 .trial-closing { background: linear-gradient(145deg, #0f766e, #0b3b42); color: #fff; font-size: 1.05rem; }
 .movements-details summary { cursor: pointer; font-weight: 750; margin-bottom: 10px; }
+
+.trial-table-wrap { overflow-x: auto; border: 1px solid var(--border); border-radius: 12px; margin-bottom: 14px; }
+.trial-table { border-collapse: collapse; width: 100%; min-width: 1100px; font-size: 0.9rem; background: var(--surface); }
+.trial-table th, .trial-table td {
+  padding: 9px 10px; border-bottom: 1px solid var(--border);
+  border-inline-end: 1px solid var(--border); text-align: center; white-space: nowrap;
+}
+.trial-table thead th { background: #0b3b42; color: #fff; font-weight: 800; }
+.trial-table tbody tr:nth-child(even) { background: rgba(15, 118, 110, 0.05); }
+.trial-total-row { background: var(--primary-soft); font-weight: 800; }
