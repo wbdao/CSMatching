@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261215-13" />
+  <link rel="stylesheet" href="css/styles.css?v=20261215-14" />
 </head>
 <body>
   <div class="app-shell">
@@ -450,6 +450,42 @@
 
             <form id="worklistFilters" class="history-filters worklist-filters">
               <label class="field">
+                <span>بحث في العملاء</span>
+                <input id="worklistSearch" type="search" placeholder="كود / اسم / هاتف..." />
+              </label>
+              <label class="field">
+                <span>مجموعة المخزن</span>
+                <select id="worklistWarehouseGroup"><option value="">كل المخازن</option></select>
+              </label>
+              <label class="field">
+                <span>مجموعة العميل</span>
+                <select id="worklistCustomerGroup"><option value="">كل المجموعات</option></select>
+              </label>
+              <label class="field">
+                <span>الشريحة</span>
+                <select id="worklistSegment"><option value="">كل الشرائح</option></select>
+              </label>
+              <label class="field">
+                <span>حالة الحساب</span>
+                <select id="worklistAccountStatus"><option value="">كل الحالات</option></select>
+              </label>
+              <label class="field">
+                <span>الموظف</span>
+                <select id="worklistWorkerName"><option value="">كل الموظفين</option></select>
+              </label>
+              <label class="field">
+                <span>سلسلة الشركة</span>
+                <select id="worklistCompanyChain"><option value="">كل السلاسل</option></select>
+              </label>
+              <label class="field">
+                <span>جدول السداد</span>
+                <select id="worklistPaymentSchedule"><option value="">كل الجداول</option></select>
+              </label>
+              <label class="field">
+                <span>الحد الأدنى للمديونية</span>
+                <input id="worklistMinBalance" type="number" min="0" step="any" placeholder="مثال: 10000" />
+              </label>
+              <label class="field">
                 <span>نوع الأولوية</span>
                 <select id="worklistType">
                   <option value="all">كل الأولويات</option>
@@ -463,6 +499,7 @@
                 <span>التأخير بعد (يوم)</span>
                 <input id="worklistOverdueDays" type="number" min="1" max="3650" value="30" />
               </label>
+              <button id="worklistResetBtn" class="btn btn-secondary" type="button">مسح الفلاتر</button>
               <button id="worklistSearchBtn" class="btn btn-primary" type="submit">تحديث القائمة</button>
             </form>
 
@@ -690,7 +727,7 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261215-13"></script>
-  <script src="js/app.js?v=20261215-13"></script>
+  <script src="js/api.js?v=20261215-14"></script>
+  <script src="js/app.js?v=20261215-14"></script>
 </body>
 </html>
