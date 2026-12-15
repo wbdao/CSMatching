@@ -487,7 +487,11 @@
       section.classList.toggle("hidden", section.getAttribute("data-view-section") !== nextView);
     });
     document.querySelectorAll("[data-view-link]").forEach((link) => {
-      link.classList.toggle("is-active", link.getAttribute("data-view-link") === nextView);
+      const isActive = link.getAttribute("data-view-link") === nextView;
+      link.classList.toggle("is-active", isActive);
+      if (isActive && window.innerWidth <= 920) {
+        link.scrollIntoView({ behavior: "smooth", block: "nearest", inline: "center" });
+      }
     });
     els.pageEyebrow.textContent = titles[nextView][0];
     els.pageTitle.textContent = titles[nextView][1];
