@@ -9,6 +9,9 @@
     customerRequestSeq: 0,
     pendingSaveRequestId: "",
     matchDateManuallyEdited: false,
+    managedUsers: [],
+    editingUsername: "",
+    usersRequestSeq: 0,
   };
 
   const els = {};
@@ -87,6 +90,39 @@
     els.m_customerNotes = document.getElementById("m_customerNotes");
     els.m_customerIssues = document.getElementById("m_customerIssues");
     els.m_matchNotes = document.getElementById("m_matchNotes");
+
+    // User management (admin only)
+    els.adminNavLink = document.getElementById("adminNavLink");
+    els.usersSection = document.getElementById("usersSection");
+    els.addUserBtn = document.getElementById("addUserBtn");
+    els.refreshUsersBtn = document.getElementById("refreshUsersBtn");
+    els.userAdminSearch = document.getElementById("userAdminSearch");
+    els.userAdminFilter = document.getElementById("userAdminFilter");
+    els.userAdminMessage = document.getElementById("userAdminMessage");
+    els.usersList = document.getElementById("usersList");
+    els.usersTotalStat = document.getElementById("usersTotalStat");
+    els.usersActiveStat = document.getElementById("usersActiveStat");
+    els.usersAdminStat = document.getElementById("usersAdminStat");
+    els.usersInactiveStat = document.getElementById("usersInactiveStat");
+    els.userEditorPanel = document.getElementById("userEditorPanel");
+    els.userEditorTitle = document.getElementById("userEditorTitle");
+    els.userEditorForm = document.getElementById("userEditorForm");
+    els.u_username = document.getElementById("u_username");
+    els.u_displayName = document.getElementById("u_displayName");
+    els.u_passwordField = document.getElementById("u_passwordField");
+    els.u_password = document.getElementById("u_password");
+    els.u_warehouseGroups = document.getElementById("u_warehouseGroups");
+    els.u_role = document.getElementById("u_role");
+    els.u_isActive = document.getElementById("u_isActive");
+    els.cancelUserEditorBtn = document.getElementById("cancelUserEditorBtn");
+    els.saveUserBtn = document.getElementById("saveUserBtn");
+    els.userPasswordPanel = document.getElementById("userPasswordPanel");
+    els.userPasswordForm = document.getElementById("userPasswordForm");
+    els.u_resetUsername = document.getElementById("u_resetUsername");
+    els.u_newPassword = document.getElementById("u_newPassword");
+    els.u_confirmPassword = document.getElementById("u_confirmPassword");
+    els.cancelUserPasswordBtn = document.getElementById("cancelUserPasswordBtn");
+    els.saveUserPasswordBtn = document.getElementById("saveUserPasswordBtn");
   }
 
   function bindEvents() {
@@ -106,6 +142,15 @@
     els.matchForm.addEventListener("input", () => {
       state.pendingSaveRequestId = "";
     });
+
+    els.addUserBtn.addEventListener("click", openCreateUserEditor);
+    els.refreshUsersBtn.addEventListener("click", () => loadManagedUsers(true));
+    els.userAdminSearch.addEventListener("input", renderManagedUsers);
+    els.userAdminFilter.addEventListener("change", renderManagedUsers);
+    els.userEditorForm.addEventListener("submit", onSaveManagedUserSubmit);
+    els.cancelUserEditorBtn.addEventListener("click", closeUserEditor);
+    els.userPasswordForm.addEventListener("submit", onResetManagedUserPasswordSubmit);
+    els.cancelUserPasswordBtn.addEventListener("click", closeUserPasswordPanel);
   }
 
   function applyApiConfigState() {
@@ -201,10 +246,17 @@
     state.pendingSaveRequestId = "";
     state.searchRequestSeq += 1;
     state.customerRequestSeq += 1;
+    state.usersRequestSeq += 1;
+    state.managedUsers = [];
+    state.editingUsername = "";
     els.searchResults.innerHTML = "";
     els.searchInput.value = "";
     clearMessage(els.searchMessage);
     clearMessage(els.saveMessage);
+    clearMessage(els.userAdminMessage);
+    els.usersList.innerHTML = "";
+    closeUserEditor();
+    closeUserPasswordPanel();
     resetMatchForm(false);
     renderCustomer(null);
     showLoggedOut();
@@ -216,14 +268,30 @@
     els.loginSection.classList.add("hidden");
     els.appSection.classList.remove("hidden");
     els.sessionBadge.classList.remove("hidden");
-    els.sessionBadgeText.textContent = `مسجل الدخول: ${user.displayName || user.username || "-"}`;
-    els.currentUserName.textContent = user.displayName || user.username || "-";
-    els.currentUserGroups.textContent = formatWarehouseGroups(user.warehouseGroups);
+    updateCurrentUserHeader(user);
     els.m_performedBy.value = user.displayName || user.username || "";
     if (!els.m_matchDate.value) {
       els.m_matchDate.value = toLocalDateTimeInputValue(new Date());
       state.matchDateManuallyEdited = false;
     }
+
+    const isAdmin = isCurrentUserAdmin();
+    els.adminNavLink.classList.toggle("hidden", !isAdmin);
+    els.usersSection.classList.toggle("hidden", !isAdmin);
+    if (isAdmin) {
+      loadManagedUsers(false);
+    } else {
+      state.managedUsers = [];
+      els.usersList.innerHTML = "";
+      closeUserEditor();
+      closeUserPasswordPanel();
+    }
+  }
+
+  function updateCurrentUserHeader(user) {
+    els.sessionBadgeText.textContent = `مسجل الدخول: ${user.displayName || user.username || "-"}`;
+    els.currentUserName.textContent = user.displayName || user.username || "-";
+    els.currentUserGroups.textContent = formatWarehouseGroups(user.warehouseGroups);
   }
 
   function showLoggedOut() {
@@ -232,6 +300,352 @@
     els.appSection.classList.add("hidden");
     els.sessionBadge.classList.add("hidden");
     els.sessionBadgeText.textContent = "غير مسجل الدخول";
+    els.adminNavLink.classList.add("hidden");
+    els.usersSection.classList.add("hidden");
+  }
+
+  function isCurrentUserAdmin() {
+    return String(state.session?.user?.role || "").toLowerCase() === "admin";
+  }
+
+  async function loadManagedUsers(showLoading) {
+    if (!isCurrentUserAdmin() || !ensureSession()) return;
+    const requestSeq = ++state.usersRequestSeq;
+    if (showLoading) {
+      els.usersList.innerHTML = '<div class="empty-state">جارٍ تحميل المستخدمين...</div>';
+    }
+    setBusy(els.refreshUsersBtn, true, "جارٍ التحديث...");
+    try {
+      const res = await api.adminListUsers();
+      if (requestSeq !== state.usersRequestSeq) return;
+      state.managedUsers = Array.isArray(res.users) ? res.users : [];
+      renderManagedUsers();
+    } catch (err) {
+      if (requestSeq !== state.usersRequestSeq) return;
+      els.usersList.innerHTML = "";
+      handleApiError(err, els.userAdminMessage, "تعذر تحميل المستخدمين.");
+    } finally {
+      if (requestSeq === state.usersRequestSeq) {
+        setBusy(els.refreshUsersBtn, false, "تحديث القائمة");
+      }
+    }
+  }
+
+  function renderManagedUsers() {
+    const users = state.managedUsers || [];
+    els.usersTotalStat.textContent = String(users.length);
+    els.usersActiveStat.textContent = String(users.filter((u) => u.isActive).length);
+    els.usersAdminStat.textContent = String(users.filter((u) => u.role === "admin").length);
+    els.usersInactiveStat.textContent = String(users.filter((u) => !u.isActive).length);
+
+    const query = els.userAdminSearch.value.trim().toLowerCase();
+    const filter = els.userAdminFilter.value;
+    const currentUsername = String(state.session?.user?.username || "").toLowerCase();
+    const filtered = users.filter((user) => {
+      if (filter === "active" && !user.isActive) return false;
+      if (filter === "inactive" && user.isActive) return false;
+      if (filter === "admin" && user.role !== "admin") return false;
+      if (filter === "matcher" && user.role === "admin") return false;
+      if (!query) return true;
+      const haystack = [
+        user.username,
+        user.displayName,
+        formatWarehouseGroups(user.warehouseGroups),
+        user.role === "admin" ? "أدمن admin" : "قائم بالمطابقة matcher",
+      ].join(" ").toLowerCase();
+      return haystack.includes(query);
+    });
+
+    if (!filtered.length) {
+      els.usersList.innerHTML = '<div class="empty-state">لا توجد مستخدمون مطابقون للبحث أو التصفية.</div>';
+      return;
+    }
+
+    els.usersList.innerHTML = filtered.map((user) => {
+      const username = String(user.username || "");
+      const isSelf = username.toLowerCase() === currentUsername;
+      const initial = escapeHtml(String(user.displayName || username || "?").trim().charAt(0) || "?");
+      const roleBadge = user.role === "admin"
+        ? '<span class="user-badge badge-admin">أدمن</span>'
+        : '<span class="user-badge badge-matcher">قائم بالمطابقة</span>';
+      const activeBadge = user.isActive
+        ? '<span class="user-badge badge-active">مفعّل</span>'
+        : '<span class="user-badge badge-inactive">موقوف</span>';
+      const legacyBadge = user.hasLegacyPassword && !user.hasPasswordHash
+        ? '<span class="user-badge badge-legacy">كلمة مرور نصية قديمة</span>'
+        : "";
+      const selfBadge = isSelf ? '<span class="user-badge badge-matcher">حسابك الحالي</span>' : "";
+      const lastLogin = user.lastLoginAt ? formatAdminDate(user.lastLoginAt) : "لم يسجل الدخول بعد";
+
+      return `
+        <article class="user-card ${user.isActive ? "" : "is-inactive"}">
+          <div class="user-card-main">
+            <div class="user-avatar" aria-hidden="true">${initial}</div>
+            <div>
+              <h3>${escapeHtml(user.displayName || username || "-")}</h3>
+              <div class="user-username">${escapeHtml(username)}</div>
+              <div class="user-badges">${roleBadge}${activeBadge}${legacyBadge}${selfBadge}</div>
+              <div class="user-meta">
+                <span>المخازن: ${escapeHtml(formatWarehouseGroups(user.warehouseGroups))}</span>
+                <span>آخر دخول: ${escapeHtml(lastLogin)}</span>
+              </div>
+            </div>
+          </div>
+          <div class="user-actions">
+            <button type="button" class="btn btn-secondary btn-small" data-user-action="edit" data-username="${escapeAttr(username)}">تعديل</button>
+            <button type="button" class="btn btn-secondary btn-small" data-user-action="password" data-username="${escapeAttr(username)}">كلمة المرور</button>
+            <button type="button" class="btn btn-secondary btn-small" data-user-action="toggle" data-username="${escapeAttr(username)}" ${isSelf ? "disabled" : ""}>${user.isActive ? "تعطيل" : "تفعيل"}</button>
+            <button type="button" class="btn btn-danger-soft btn-small" data-user-action="delete" data-username="${escapeAttr(username)}" ${isSelf ? "disabled" : ""}>حذف</button>
+          </div>
+        </article>
+      `;
+    }).join("");
+
+    els.usersList.querySelectorAll("[data-user-action]").forEach((button) => {
+      button.addEventListener("click", () => {
+        const username = button.getAttribute("data-username") || "";
+        const action = button.getAttribute("data-user-action");
+        const user = findManagedUser(username);
+        if (!user) return;
+        if (action === "edit") openEditUserEditor(user);
+        if (action === "password") openUserPasswordPanel(user);
+        if (action === "toggle") toggleManagedUserActive(user, button);
+        if (action === "delete") deleteManagedUser(user, button);
+      });
+    });
+  }
+
+  function findManagedUser(username) {
+    const target = String(username || "").toLowerCase();
+    return (state.managedUsers || []).find((u) => String(u.username || "").toLowerCase() === target) || null;
+  }
+
+  function formatAdminDate(value) {
+    const date = new Date(value);
+    if (Number.isNaN(date.getTime())) return String(value);
+    return date.toLocaleString("ar-EG", {
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+    });
+  }
+
+  function openCreateUserEditor() {
+    state.editingUsername = "";
+    els.userEditorForm.reset();
+    els.userEditorTitle.textContent = "إضافة مستخدم جديد";
+    els.u_username.readOnly = false;
+    els.u_passwordField.classList.remove("hidden");
+    els.u_password.required = true;
+    els.u_role.value = "matcher";
+    els.u_isActive.value = "true";
+    els.saveUserBtn.textContent = "إنشاء المستخدم";
+    closeUserPasswordPanel();
+    els.userEditorPanel.classList.remove("hidden");
+    els.userEditorPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    els.u_username.focus();
+  }
+
+  function openEditUserEditor(user) {
+    state.editingUsername = user.username;
+    els.userEditorForm.reset();
+    els.userEditorTitle.textContent = `تعديل المستخدم: ${user.displayName || user.username}`;
+    els.u_username.value = user.username || "";
+    els.u_username.readOnly = true;
+    els.u_displayName.value = user.displayName || "";
+    els.u_password.value = "";
+    els.u_password.required = false;
+    els.u_passwordField.classList.add("hidden");
+    els.u_warehouseGroups.value = Array.isArray(user.warehouseGroups)
+      ? user.warehouseGroups.join(",")
+      : String(user.warehouseGroups || "");
+    els.u_role.value = user.role === "admin" ? "admin" : "matcher";
+    els.u_isActive.value = user.isActive ? "true" : "false";
+    els.saveUserBtn.textContent = "حفظ التعديلات";
+    closeUserPasswordPanel();
+    els.userEditorPanel.classList.remove("hidden");
+    els.userEditorPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    els.u_displayName.focus();
+  }
+
+  function closeUserEditor() {
+    if (!els.userEditorPanel) return;
+    state.editingUsername = "";
+    els.userEditorPanel.classList.add("hidden");
+    els.userEditorForm.reset();
+    els.u_password.value = "";
+  }
+
+  async function onSaveManagedUserSubmit(e) {
+    e.preventDefault();
+    clearMessage(els.userAdminMessage);
+    if (!isCurrentUserAdmin() || !ensureSession()) return;
+
+    const isEditing = Boolean(state.editingUsername);
+    const payload = {
+      username: els.u_username.value.trim().toLowerCase(),
+      displayName: els.u_displayName.value.trim(),
+      warehouseGroups: els.u_warehouseGroups.value.split(/[,،\n;|]+/).map((x) => x.trim()).filter(Boolean),
+      role: els.u_role.value,
+      isActive: els.u_isActive.value === "true",
+    };
+
+    if (!/^[a-z0-9][a-z0-9._-]{2,39}$/.test(payload.username)) {
+      showMessage(els.userAdminMessage, "اسم المستخدم يجب أن يكون من 3 إلى 40 حرفًا إنجليزيًا صغيرًا أو رقمًا.", "error");
+      return;
+    }
+    if (!payload.displayName) {
+      showMessage(els.userAdminMessage, "اسم العرض مطلوب.", "error");
+      return;
+    }
+    if (!payload.warehouseGroups.length) {
+      showMessage(els.userAdminMessage, "حدد مجموعة مخزن واحدة على الأقل.", "error");
+      return;
+    }
+    if (!isEditing) {
+      payload.password = els.u_password.value.trim();
+      if (payload.password.length < 8) {
+        showMessage(els.userAdminMessage, "كلمة المرور يجب أن تكون 8 أحرف على الأقل.", "error");
+        return;
+      }
+    }
+
+    setBusy(els.saveUserBtn, true, isEditing ? "جارٍ الحفظ..." : "جارٍ الإنشاء...");
+    try {
+      const res = isEditing
+        ? await api.adminUpdateUser(payload)
+        : await api.adminCreateUser(payload);
+      closeUserEditor();
+      showMessage(els.userAdminMessage, res.message || "تم حفظ المستخدم بنجاح.", "success");
+      await loadManagedUsers(false);
+      if (payload.username === String(state.session?.user?.username || "").toLowerCase()) {
+        await refreshCurrentUserHeader();
+      }
+    } catch (err) {
+      handleApiError(err, els.userAdminMessage, "تعذر حفظ المستخدم.");
+    } finally {
+      setBusy(els.saveUserBtn, false, isEditing ? "حفظ التعديلات" : "إنشاء المستخدم");
+    }
+  }
+
+  function openUserPasswordPanel(user) {
+    closeUserEditor();
+    els.userPasswordForm.reset();
+    els.u_resetUsername.value = user.username || "";
+    els.userPasswordPanel.classList.remove("hidden");
+    els.userPasswordPanel.scrollIntoView({ behavior: "smooth", block: "start" });
+    els.u_newPassword.focus();
+  }
+
+  function closeUserPasswordPanel() {
+    if (!els.userPasswordPanel) return;
+    els.userPasswordPanel.classList.add("hidden");
+    els.userPasswordForm.reset();
+    els.u_newPassword.value = "";
+    els.u_confirmPassword.value = "";
+  }
+
+  async function onResetManagedUserPasswordSubmit(e) {
+    e.preventDefault();
+    clearMessage(els.userAdminMessage);
+    if (!isCurrentUserAdmin() || !ensureSession()) return;
+
+    const username = els.u_resetUsername.value.trim().toLowerCase();
+    const newPassword = els.u_newPassword.value.trim();
+    const confirmPassword = els.u_confirmPassword.value.trim();
+    if (newPassword.length < 8) {
+      showMessage(els.userAdminMessage, "كلمة المرور الجديدة يجب أن تكون 8 أحرف على الأقل.", "error");
+      return;
+    }
+    if (newPassword !== confirmPassword) {
+      showMessage(els.userAdminMessage, "تأكيد كلمة المرور غير مطابق.", "error");
+      return;
+    }
+
+    const isSelf = username === String(state.session?.user?.username || "").toLowerCase();
+    setBusy(els.saveUserPasswordBtn, true, "جارٍ التغيير...");
+    try {
+      const res = await api.adminResetUserPassword(username, newPassword);
+      closeUserPasswordPanel();
+      if (isSelf) {
+        clearSession();
+        state.session = null;
+        state.managedUsers = [];
+        showLoggedOut();
+        showMessage(els.loginMessage, res.message || "تم تغيير كلمة المرور. سجل الدخول مرة أخرى.", "success");
+        return;
+      }
+      showMessage(els.userAdminMessage, res.message || "تمت إعادة تعيين كلمة المرور.", "success");
+      await loadManagedUsers(false);
+    } catch (err) {
+      handleApiError(err, els.userAdminMessage, "تعذر تغيير كلمة المرور.");
+    } finally {
+      setBusy(els.saveUserPasswordBtn, false, "تغيير كلمة المرور");
+    }
+  }
+
+  async function toggleManagedUserActive(user, button) {
+    clearMessage(els.userAdminMessage);
+    if (!isCurrentUserAdmin() || !ensureSession()) return;
+    const nextIsActive = !user.isActive;
+    const actionLabel = nextIsActive ? "تفعيل" : "تعطيل";
+    if (!window.confirm(`هل تريد ${actionLabel} حساب ${user.displayName || user.username}؟`)) return;
+
+    setBusy(button, true, "جارٍ التنفيذ...");
+    try {
+      const res = await api.adminUpdateUser({
+        username: user.username,
+        displayName: user.displayName,
+        warehouseGroups: user.warehouseGroups,
+        role: user.role,
+        isActive: nextIsActive,
+      });
+      showMessage(els.userAdminMessage, res.message || `تم ${actionLabel} المستخدم.`, "success");
+      await loadManagedUsers(false);
+    } catch (err) {
+      handleApiError(err, els.userAdminMessage, `تعذر ${actionLabel} المستخدم.`);
+      renderManagedUsers();
+    }
+  }
+
+  async function deleteManagedUser(user, button) {
+    clearMessage(els.userAdminMessage);
+    if (!isCurrentUserAdmin() || !ensureSession()) return;
+    const confirmed = window.confirm(
+      `حذف حساب ${user.displayName || user.username} نهائيًا؟\nلن يتم حذف سجلات المطابقة السابقة، لكن المستخدم لن يستطيع تسجيل الدخول.`
+    );
+    if (!confirmed) return;
+
+    setBusy(button, true, "جارٍ الحذف...");
+    try {
+      const res = await api.adminDeleteUser(user.username);
+      closeUserEditor();
+      closeUserPasswordPanel();
+      showMessage(els.userAdminMessage, res.message || "تم حذف المستخدم.", "success");
+      await loadManagedUsers(false);
+    } catch (err) {
+      handleApiError(err, els.userAdminMessage, "تعذر حذف المستخدم.");
+      renderManagedUsers();
+    }
+  }
+
+  async function refreshCurrentUserHeader() {
+    try {
+      const res = await api.me();
+      if (!res?.user || !state.session) return;
+      state.session = { ...state.session, user: res.user };
+      setSession(state.session);
+      updateCurrentUserHeader(res.user);
+      els.m_performedBy.value = res.user.displayName || res.user.username || "";
+      const isAdmin = isCurrentUserAdmin();
+      els.adminNavLink.classList.toggle("hidden", !isAdmin);
+      els.usersSection.classList.toggle("hidden", !isAdmin);
+    } catch (err) {
+      // The admin operation already succeeded; a stale header can be
+      // refreshed by reloading or signing in again.
+    }
   }
 
   async function onSearchSubmit(e) {
