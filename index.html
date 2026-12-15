@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261215-19" />
+  <link rel="stylesheet" href="css/styles.css?v=20261215-20" />
 </head>
 <body>
   <div class="app-shell">
@@ -266,9 +266,20 @@
               <div class="info-item"><span class="label">ID number</span><div id="c_idNumber" class="value">-</div></div>
             </div>
             <div class="movements-panel">
-              <h3>حركات العميل</h3>
+              <h3>ميزان العميل حتى اليوم</h3>
+              <div class="trial-period">
+                <label class="field"><span>من تاريخ</span>
+                  <input id="trialFromDate" type="date" /></label>
+                <label class="field"><span>إلى تاريخ</span>
+                  <input id="trialToDate" type="date" /></label>
+                <button id="trialApplyBtn" class="btn btn-secondary btn-small" type="button">عرض الميزان</button>
+              </div>
               <div id="movementSummary" class="movement-summary"></div>
-              <div id="movementList" class="movement-list"></div>
+              <div id="trialBalance" class="trial-balance"></div>
+              <details class="movements-details">
+                <summary>عرض آخر الحركات التفصيلية</summary>
+                <div id="movementList" class="movement-list"></div>
+              </details>
             </div>
             <div class="view-footer-actions">
               <button class="btn btn-secondary" type="button" data-go-view="search">بحث عن عميل آخر</button>
@@ -741,7 +752,7 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261215-19"></script>
-  <script src="js/app.js?v=20261215-19"></script>
+  <script src="js/api.js?v=20261215-20"></script>
+  <script src="js/app.js?v=20261215-20"></script>
 </body>
 </html>
