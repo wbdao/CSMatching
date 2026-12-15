@@ -275,11 +275,13 @@
     });
     els.worklistPrevBtn.addEventListener("click", () => {
       state.worklistOffset = Math.max(0, state.worklistOffset - state.worklistLimit);
-      loadCustomerWorklist(true);
+      if (state.worklistResponse) renderCustomerWorklist(state.worklistResponse);
+      else loadCustomerWorklist(true);
     });
     els.worklistNextBtn.addEventListener("click", () => {
       state.worklistOffset += state.worklistLimit;
-      loadCustomerWorklist(true);
+      if (state.worklistResponse) renderCustomerWorklist(state.worklistResponse);
+      else loadCustomerWorklist(true);
     });
     els.worklistResetBtn.addEventListener("click", () => {
       els.worklistFilters.reset();
@@ -1033,13 +1035,15 @@
         noPaymentDays: Number(els.worklistNoPaymentDays.value) || 0,
         type: els.worklistType.value,
         overdueDays: Number(els.worklistOverdueDays.value) || 30,
-        limit: state.worklistLimit,
-        offset: state.worklistOffset,
+        limit: 500,
+        offset: 0,
+        includeFilterOptions: !readCache("worklistFilterOptions", FILTER_OPTIONS_TTL_MS)?.fresh,
     };
     const cacheName = "worklist." + JSON.stringify(payload);
     const cached = readCache(cacheName, CACHE_TTL_MS);
     if (cached) {
       state.worklistTotal = Number(cached.data.total) || 0;
+      state.worklistResponse = cached.data;
       renderCustomerWorklist(cached.data);
       if (cached.fresh && !showLoading) return;
     } else {
@@ -1053,8 +1057,9 @@
       if (res.filterOptions) writeCache("worklistFilterOptions", res.filterOptions);
       if (requestSeq !== state.worklistRequestSeq) return;
       state.worklistTotal = Number(res.total) || 0;
+      state.worklistResponse = res;
       renderCustomerWorklist(res);
-      if (!res.filterOptions) {
+      if (!res.filterOptions && payload.includeFilterOptions) {
         showMessage(
           els.worklistMessage,
           "الفلاتر تحتاج أحدث نسخة من Apps Script: انسخ Code.gs الجديد وانشر New version ثم حدّث الصفحة.",
@@ -1095,7 +1100,9 @@
 
   function renderCustomerWorklist(res) {
     fillWorklistFilterOptions(res.filterOptions);
-    const items = Array.isArray(res.items) ? res.items : [];
+    const allItems = Array.isArray(res.items) ? res.items : [];
+    const items = allItems.slice(
+      state.worklistOffset, state.worklistOffset + state.worklistLimit);
     const summary = res.summary || {};
     els.worklistTotalStat.textContent = formatNumber(summary.total ?? 0);
     els.worklistNeverStat.textContent = formatNumber(summary.neverMatched ?? 0);
@@ -1144,10 +1151,11 @@
     }
 
     const from = state.worklistTotal ? state.worklistOffset + 1 : 0;
-    const to = Math.min(state.worklistOffset + items.length, state.worklistTotal);
+    const to = Math.min(
+      state.worklistOffset + items.length, state.worklistTotal, allItems.length);
     els.worklistPageInfo.textContent = `${from}–${to} من ${state.worklistTotal}`;
     els.worklistPrevBtn.disabled = state.worklistOffset <= 0;
-    els.worklistNextBtn.disabled = to >= state.worklistTotal;
+    els.worklistNextBtn.disabled = to >= Math.min(state.worklistTotal, allItems.length);
   }
 
   async function loadAuditLog(showLoading) {

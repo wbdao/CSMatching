@@ -1428,7 +1428,7 @@ function dashboardMetrics_(user) {
 function customerWorklist_(req, user) {
   const type = normalizeString_(req.type || "all").toLowerCase();
   const overdueDays = Math.min(Math.max(Number(req.overdueDays) || 30, 1), 3650);
-  const limit = Math.min(Math.max(Number(req.limit) || 50, 1), 100);
+  const limit = Math.min(Math.max(Number(req.limit) || 50, 1), 500);
   const offset = Math.max(Number(req.offset) || 0, 0);
   const allowedGroups = new Set((user.warehouseGroups || []).map(normalizeGroupKey_));
   const now = Date.now();
@@ -1634,7 +1634,7 @@ function customerWorklist_(req, user) {
     hasMore: offset + limit < candidateTotal,
     summary: summary,
     overdueDays: overdueDays,
-    filterOptions: {
+    filterOptions: req.includeFilterOptions === false ? null : {
       warehouseGroups: Array.from(filterOptionSets.warehouseGroups).sort(),
       customerGroups: Array.from(filterOptionSets.customerGroups).sort(),
       segments: Array.from(filterOptionSets.segments).sort(),
