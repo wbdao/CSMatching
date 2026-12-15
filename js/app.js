@@ -1465,7 +1465,9 @@
 
   function renderTrialBalance(tb) {
     if (!tb) {
-      els.trialBalance.innerHTML = "";
+      els.trialBalance.innerHTML =
+        '<div class="empty-state">الميزان يحتاج أحدث نسخة من Apps Script: ' +
+        'حدّث Code.gs وانشر New version ثم حدّث الصفحة.</div>';
       return;
     }
     const row = (label, value, cls = "") => `
