@@ -410,6 +410,7 @@
     els.loginSection.classList.add("hidden");
     els.appSection.classList.remove("hidden");
     els.sessionBadge.classList.remove("hidden");
+    els.logoutBtn.classList.remove("hidden");
     updateCurrentUserHeader(user);
     els.m_performedBy.value = user.displayName || user.username || "";
     if (!els.m_matchDate.value) {
@@ -441,6 +442,7 @@
     els.loginSection.classList.remove("hidden");
     els.appSection.classList.add("hidden");
     els.sessionBadge.classList.add("hidden");
+    els.logoutBtn.classList.add("hidden");
     els.sessionBadgeText.textContent = "غير مسجل الدخول";
     els.adminNavLink.classList.add("hidden");
     els.auditNavLink.classList.add("hidden");
