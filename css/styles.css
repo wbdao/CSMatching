@@ -288,6 +288,47 @@ body:not(.is-authenticated) .sidebar-nav { opacity: 0.45; pointer-events: none; 
 }
 .login-form { display: grid; gap: 16px; }
 
+/* Separate app views */
+.app-view { scroll-margin-top: 104px; }
+.dashboard-card.app-view { margin-top: 0; }
+.quick-actions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 16px;
+  margin-top: 16px;
+}
+.quick-action-card {
+  display: grid;
+  gap: 8px;
+  align-content: start;
+  min-height: 168px;
+  padding: 20px;
+  border: 1px solid var(--border);
+  border-radius: var(--radius);
+  background: var(--surface);
+  color: var(--text);
+  text-align: start;
+  cursor: pointer;
+  box-shadow: var(--shadow-sm);
+  transition: transform 0.15s ease, border-color 0.15s ease, box-shadow 0.15s ease;
+}
+.quick-action-card:hover {
+  transform: translateY(-2px);
+  border-color: #a9cfca;
+  box-shadow: var(--shadow);
+}
+.quick-action-card strong { font-size: 1.05rem; }
+.quick-action-card > span:last-child { color: var(--muted); font-size: 0.9rem; }
+.view-footer-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  justify-content: flex-end;
+  margin-top: 20px;
+  padding-top: 18px;
+  border-top: 1px solid var(--border);
+}
+
 /* Overview */
 .overview-grid {
   display: grid;

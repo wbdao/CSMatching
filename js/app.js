@@ -12,6 +12,7 @@
     managedUsers: [],
     editingUsername: "",
     usersRequestSeq: 0,
+    activeView: "overview",
   };
 
   const els = {};
@@ -38,6 +39,9 @@
     els.currentUserGroups = document.getElementById("currentUserGroups");
     els.sessionBadge = document.getElementById("sessionBadge");
     els.sessionBadgeText = document.getElementById("sessionBadgeText");
+    els.pageTitle = document.getElementById("pageTitle");
+    els.pageEyebrow = document.getElementById("pageEyebrow");
+    els.overviewUsersAction = document.getElementById("overviewUsersAction");
 
     els.searchForm = document.getElementById("searchForm");
     els.searchInput = document.getElementById("searchInput");
@@ -151,6 +155,19 @@
     els.cancelUserEditorBtn.addEventListener("click", closeUserEditor);
     els.userPasswordForm.addEventListener("submit", onResetManagedUserPasswordSubmit);
     els.cancelUserPasswordBtn.addEventListener("click", closeUserPasswordPanel);
+
+    document.querySelectorAll("[data-view-link]").forEach((link) => {
+      link.addEventListener("click", (e) => {
+        e.preventDefault();
+        showView(link.getAttribute("data-view-link"));
+      });
+    });
+    document.querySelectorAll("[data-go-view]").forEach((button) => {
+      button.addEventListener("click", () => showView(button.getAttribute("data-go-view")));
+    });
+    window.addEventListener("hashchange", () => {
+      if (state.session?.token) showView(viewFromHash(), false);
+    });
   }
 
   function applyApiConfigState() {
@@ -277,15 +294,14 @@
 
     const isAdmin = isCurrentUserAdmin();
     els.adminNavLink.classList.toggle("hidden", !isAdmin);
-    els.usersSection.classList.toggle("hidden", !isAdmin);
-    if (isAdmin) {
-      loadManagedUsers(false);
-    } else {
+    els.overviewUsersAction.classList.toggle("hidden", !isAdmin);
+    if (!isAdmin) {
       state.managedUsers = [];
       els.usersList.innerHTML = "";
       closeUserEditor();
       closeUserPasswordPanel();
     }
+    showView(viewFromHash(), false);
   }
 
   function updateCurrentUserHeader(user) {
@@ -301,7 +317,55 @@
     els.sessionBadge.classList.add("hidden");
     els.sessionBadgeText.textContent = "غير مسجل الدخول";
     els.adminNavLink.classList.add("hidden");
-    els.usersSection.classList.add("hidden");
+    els.overviewUsersAction.classList.add("hidden");
+    state.activeView = "overview";
+    document.querySelectorAll("[data-view-section]").forEach((section) => {
+      section.classList.toggle("hidden", section.getAttribute("data-view-section") !== "overview");
+    });
+    els.pageEyebrow.textContent = "لوحة العمل الميدانية";
+    els.pageTitle.textContent = "مطابقة العملاء";
+  }
+
+  function viewFromHash() {
+    const hash = String(window.location.hash || "").replace(/^#/, "");
+    const aliases = {
+      overviewSection: "overview",
+      searchSection: "search",
+      customerSection: "customer",
+      matchSection: "match",
+      usersSection: "users",
+    };
+    return aliases[hash] || hash || "overview";
+  }
+
+  function showView(view, updateHash = true) {
+    const titles = {
+      overview: ["لوحة العمل الميدانية", "نظرة عامة"],
+      search: ["الخطوة 1 · البحث", "البحث عن عميل"],
+      customer: ["الخطوة 2 · مراجعة البيانات", "بيانات العميل"],
+      match: ["الخطوة 3 · التسجيل", "نموذج المطابقة"],
+      users: ["إدارة النظام", "إدارة المستخدمين"],
+    };
+    let nextView = titles[view] ? view : "overview";
+    if (nextView === "users" && !isCurrentUserAdmin()) nextView = "overview";
+    state.activeView = nextView;
+
+    document.querySelectorAll("[data-view-section]").forEach((section) => {
+      section.classList.toggle("hidden", section.getAttribute("data-view-section") !== nextView);
+    });
+    document.querySelectorAll("[data-view-link]").forEach((link) => {
+      link.classList.toggle("is-active", link.getAttribute("data-view-link") === nextView);
+    });
+    els.pageEyebrow.textContent = titles[nextView][0];
+    els.pageTitle.textContent = titles[nextView][1];
+
+    if (updateHash && window.location.hash !== `#${nextView}`) {
+      window.history.replaceState(null, "", `#${nextView}`);
+    }
+    window.scrollTo({ top: 0, behavior: "smooth" });
+
+    if (nextView === "users") loadManagedUsers(false);
+    if (nextView === "search") els.searchInput.focus();
   }
 
   function isCurrentUserAdmin() {
@@ -641,7 +705,8 @@
       els.m_performedBy.value = res.user.displayName || res.user.username || "";
       const isAdmin = isCurrentUserAdmin();
       els.adminNavLink.classList.toggle("hidden", !isAdmin);
-      els.usersSection.classList.toggle("hidden", !isAdmin);
+      els.overviewUsersAction.classList.toggle("hidden", !isAdmin);
+      if (!isAdmin && state.activeView === "users") showView("overview");
     } catch (err) {
       // The admin operation already succeeded; a stale header can be
       // refreshed by reloading or signing in again.
@@ -743,8 +808,8 @@
       state.selectedCustomer = customer;
       renderCustomer(customer);
       prefillMatchFormFromCustomer(customer, isDifferentCustomer);
-      showMessage(els.searchMessage, "تم تحميل بيانات العميل. يمكنك إدخال المطابقة الآن.", "success");
-      document.getElementById("m_customerBooksBalance").focus();
+      showMessage(els.searchMessage, "تم تحميل بيانات العميل. يمكنك مراجعة بياناته الآن.", "success");
+      showView("customer");
     } catch (err) {
       if (requestSeq !== state.customerRequestSeq) return;
       handleApiError(err, els.searchMessage, "تعذر تحميل بيانات العميل.");
