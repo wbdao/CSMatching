@@ -604,10 +604,24 @@
       const res = await api.movementsIndex();
       const byAccount = res.byAccount || {};
       const summaries = res.summaries || {};
-      for (const [account, items] of Object.entries(byAccount)) {
-        await idbPutMovements(
-          account, summaries[account.toLowerCase()] || {}, items);
-      }
+      const db = await openIdb();
+      await new Promise((resolve) => {
+        const tx = db.transaction("movements", "readwrite");
+        const store = tx.objectStore("movements");
+        Object.entries(byAccount).forEach(([account, tuples]) => {
+          const items = tuples.map((t) => Array.isArray(t) ? {
+            date: t[0], amount: t[1], mvoucher: t[2], type: t[3],
+            voucher: t[4], invoice: t[5], description: t[6], workerName: t[7],
+          } : t);
+          store.put({
+            account, items, cachedAt: Date.now(),
+            summary: summaries[account.toLowerCase()] || {},
+          });
+        });
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+      });
+      db.close();
       localStorage.setItem("csmatching.movementsSyncedAt", String(Date.now()));
     } catch {
       // Older server/offline: per-customer fetch remains as fallback.
