@@ -1977,15 +1977,22 @@
     const modal = document.getElementById("trialModal");
     document.getElementById("trialModalTitle").textContent =
       `${label} · ${dateKey} (${items.length} حركة)`;
+    const total = items.reduce((sum, item) => sum + (Number(item.amount) || 0), 0);
     document.getElementById("trialModalBody").innerHTML = items.length
-      ? items.map((item) => `
-        <div class="movement-row">
-          <span>${escapeHtml(formatDateTime(item.date))}</span>
-          <strong>${escapeHtml(item.mvoucher || "-")}</strong>
-          <span>${escapeHtml(formatNumber(item.amount))}</span>
-          <span>${escapeHtml(item.voucher || item.invoice || "")}</span>
-          <span>${escapeHtml(item.description && item.description !== "0" ? item.description : "")}</span>
-        </div>`).join("")
+      ? `<table><thead><tr>
+          <th>التاريخ</th><th>الكود</th><th>القيمة</th>
+          <th>المستند</th><th>الوصف</th>
+        </tr></thead><tbody>
+        ${items.map((item) => `<tr>
+          <td>${escapeHtml(formatDateTime(item.date))}</td>
+          <td><strong>${escapeHtml(item.mvoucher || "-")}</strong></td>
+          <td class="num">${escapeHtml(formatNumber(item.amount))}</td>
+          <td>${escapeHtml(item.voucher || item.invoice || "")}</td>
+          <td>${escapeHtml(item.description && item.description !== "0" ? item.description : "")}</td>
+        </tr>`).join("")}
+        <tr class="trial-modal-total"><td colspan="2">الإجمالي</td>
+          <td class="num">${escapeHtml(formatNumber(total))}</td><td colspan="2"></td></tr>
+        </tbody></table>`
       : '<div class="empty-state">لا توجد حركات مطابقة.</div>';
     modal.classList.remove("hidden");
   }
