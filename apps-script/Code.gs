@@ -1821,16 +1821,16 @@ function movementsIndex_(user) {
   for (let i = 0; i < data.rowCount; i++) {
     const account = normalizeIdentifier_(col("Account", i));
     if (!allowed.has(account.toLowerCase())) continue;
-    (byAccount[account] || (byAccount[account] = [])).push({
-      date: dateToIso_(col("Date", i)),
-      type: normalizeString_(col("Transaction type", i)),
-      voucher: normalizeIdentifier_(col("voucher", i)),
-      invoice: normalizeIdentifier_(col("Invoice", i)),
-      description: normalizeString_(col("Description", i)),
-      amount: toNumberOrString_(col("Amount", i)),
-      mvoucher: normalizeString_(col("Mvoucher", i)),
-      workerName: normalizeString_(col("المندوب", i)),
-    });
+    // Compact tuple: date, amount, code, type, voucher, invoice, description, worker
+    (byAccount[account] || (byAccount[account] = [])).push([
+      dateToIso_(col("Date", i)), toNumberOrString_(col("Amount", i)),
+      normalizeString_(col("Mvoucher", i)),
+      normalizeString_(col("Transaction type", i)),
+      normalizeIdentifier_(col("voucher", i)),
+      normalizeIdentifier_(col("Invoice", i)),
+      normalizeString_(col("Description", i)),
+      normalizeString_(col("المندوب", i)),
+    ]);
   }
   Object.values(byAccount).forEach((items) => items.reverse());
   return { ok: true, byAccount: byAccount, summaries: movementSummaryMap_() };
