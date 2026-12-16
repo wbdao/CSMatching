@@ -313,12 +313,9 @@ function verifyUserPassword_(row, username, password) {
     return constantTimeEquals_(expected, storedHash);
   }
 
-  // Legacy MVP fallback. Prefer password_hash and clear the plaintext
-  // password column once every user has been migrated.
-  const storedPassword = String(
-    row.password != null && row.password !== "" ? row.password : (row.pin != null ? row.pin : "")
-  ).trim();
-  return Boolean(storedPassword) && constantTimeEquals_(storedPassword, password);
+  // Plaintext passwords are no longer accepted; accounts without a hash
+  // must have their password reset by the admin.
+  return false;
 }
 
 function hashPasswordWithSalt_(username, password, salt) {
@@ -489,8 +486,10 @@ function validateManagedUsername_(value) {
 
 function validateManagedPassword_(value, username) {
   const password = String(value || "").trim();
-  if (password.length < 8 || password.length > 128) {
-    throw httpError_("كلمة المرور يجب أن تكون من 8 إلى 128 حرفًا.", 400);
+  if (password.length < 10 || password.length > 128 ||
+      !/[A-Za-z]/.test(password) || !/[0-9]/.test(password)) {
+    throw httpError_(
+      "كلمة المرور يجب أن تكون 10 أحرف على الأقل وتحتوي على حروف وأرقام.", 400);
   }
   if (password.toLowerCase() === normalizeString_(username).toLowerCase()) {
     throw httpError_("كلمة المرور لا يمكن أن تكون نفس اسم المستخدم.", 400);
@@ -1671,14 +1670,15 @@ function movementSummaryMap_() {
   ensureSheetHeaders_(sheet, MOVEMENT_SUMMARY_HEADERS);
   const lastUpdated = Number(getScriptProperty_("MOVEMENT_SUMMARY_UPDATED_AT") || 0);
   const stale = !lastUpdated || Date.now() - lastUpdated > MOVEMENT_SUMMARY_MAX_AGE_MS;
-  if (stale || sheet.getLastRow() < 2) {
+  if (sheet.getLastRow() < 2) {
     try {
       rebuildMovementSummary_(sheet);
     } catch (err) {
-      // Movements are an enhancement; never block the main workflow.
-      if (sheet.getLastRow() < 2) return {};
+      return {};
     }
   }
+  // Stale summaries are refreshed by a scheduled trigger, never inside a
+  // user request, so worklist/customer loads stay fast and predictable.
   const data = readSheetColumnArrays_(sheet, MOVEMENT_SUMMARY_HEADERS);
   const col = (name, i) => data.columns[normalizeHeader_(name)]
     ? data.columns[normalizeHeader_(name)][i][0] : "";
@@ -1698,6 +1698,22 @@ function movementSummaryMap_() {
     };
   }
   return map;
+}
+
+function refreshMovementSummaryScheduled() {
+  const sheet = getOrCreateSheet_("Movement_Summary");
+  ensureSheetHeaders_(sheet, MOVEMENT_SUMMARY_HEADERS);
+  rebuildMovementSummary_(sheet);
+}
+
+function setupMovementSummaryTrigger() {
+  ScriptApp.getProjectTriggers()
+    .filter((trigger) =>
+      trigger.getHandlerFunction() === "refreshMovementSummaryScheduled")
+    .forEach((trigger) => ScriptApp.deleteTrigger(trigger));
+  ScriptApp.newTrigger("refreshMovementSummaryScheduled")
+    .timeBased().everyHours(6).create();
+  refreshMovementSummaryScheduled();
 }
 
 function rebuildMovementSummary_(summarySheet) {
