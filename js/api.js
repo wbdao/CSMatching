@@ -124,6 +124,9 @@ const api = {
   searchCustomers(query) {
     return apiPost("searchCustomers", { q: query });
   },
+  customerIndex() {
+    return apiPost("customerIndex", {});
+  },
   getCustomer(account) {
     return apiPost("getCustomer", { account });
   },
