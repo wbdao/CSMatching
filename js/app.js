@@ -1348,9 +1348,6 @@
     try {
       const res = await api.listMatches(historyFiltersPayload(true));
       const items = Array.isArray(res.items) ? res.items : [];
-      state.customerMovements = items;
-      renderTrialBalance(computeTrialBalanceClient(
-        items, els.trialFromDate.value, els.trialToDate.value));
       if (!items.length) {
         showMessage(els.historyMessage, "لا توجد بيانات لتصديرها.", "warn");
         return;
@@ -1636,6 +1633,9 @@
         <span>عدد الدفعات: ${escapeHtml(sum.paymentCount ?? 0)}</span>
         ${sum.chequeReturns ? `<span class="cheque-alert">تنبيه: شيكات مرتدة ${escapeHtml(sum.chequeReturns)}</span>` : ""}`;
       const items = Array.isArray(res.items) ? res.items : [];
+      state.customerMovements = items;
+      renderTrialBalance(computeTrialBalanceClient(
+        items, els.trialFromDate.value, els.trialToDate.value));
       const typeLabel = (t) => t === "Payment" ? "دفعة"
         : t === "Sales order" ? "مبيعات"
         : t === "General journal" ? "قيد عام" : t || "-";
