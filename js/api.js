@@ -60,7 +60,15 @@ async function parseApiResponse(response) {
   return data;
 }
 
+let activeApiRequests = 0;
+function updateGlobalLoader() {
+  const loader = document.getElementById("globalLoader");
+  if (loader) loader.classList.toggle("hidden", activeApiRequests <= 0);
+}
+
 async function fetchWithTimeout(url, options = {}) {
+  activeApiRequests += 1;
+  updateGlobalLoader();
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), APP_CONFIG.REQUEST_TIMEOUT_MS);
   try {
@@ -74,6 +82,8 @@ async function fetchWithTimeout(url, options = {}) {
     throw err;
   } finally {
     clearTimeout(timeoutId);
+    activeApiRequests = Math.max(0, activeApiRequests - 1);
+    updateGlobalLoader();
   }
 }
 
