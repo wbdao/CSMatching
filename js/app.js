@@ -211,6 +211,8 @@
     els.auditPageInfo = document.getElementById("auditPageInfo");
     els.offlineBanner = document.getElementById("offlineBanner");
     els.installAppBtn = document.getElementById("installAppBtn");
+    els.clearLocalDataBtn = document.getElementById("clearLocalDataBtn");
+    els.syncStatusText = document.getElementById("syncStatusText");
     els.whatsappCustomerBtn = document.getElementById("whatsappCustomerBtn");
     els.captureLocationBtn = document.getElementById("captureLocationBtn");
     els.locationStatus = document.getElementById("locationStatus");
@@ -250,6 +252,7 @@
     });
     els.captureLocationBtn.addEventListener("click", captureVisitLocation);
     els.installAppBtn.addEventListener("click", installApp);
+    els.clearLocalDataBtn?.addEventListener("click", onClearLocalDataClick);
     window.addEventListener("online", updateConnectionStatus);
     window.addEventListener("offline", updateConnectionStatus);
     window.addEventListener("beforeinstallprompt", (e) => {
@@ -350,6 +353,28 @@
     els.configWarning.classList.toggle("hidden", configured);
   }
 
+  async function onClearLocalDataClick() {
+    if (!ensureSession()) return;
+    const ok = window.confirm("\u0633\u064A\u062A\u0645 \u0645\u0633\u062D \u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0643\u0627\u0634 \u0627\u0644\u0645\u062D\u0644\u064A (\u0641\u0647\u0631\u0633 \u0627\u0644\u0639\u0645\u0644\u0627\u0621/\u0627\u0644\u062D\u0631\u0643\u0627\u062A) \u062B\u0645 \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0645\u0632\u0627\u0645\u0646\u0629. \u0647\u0644 \u062A\u0631\u064A\u062F \u0627\u0644\u0645\u062A\u0627\u0628\u0639\u0629\u061F");
+    if (!ok) return;
+    setBusy(els.clearLocalDataBtn, true, "\u062C\u0627\u0631\u064D \u0627\u0644\u0645\u0633\u062D...");
+    try {
+      await clearLocalAppData();
+      showMessage(els.metricsMessage, "\u062A\u0645 \u0645\u0633\u062D \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u062D\u0644\u064A\u0629. \u062C\u0627\u0631\u064D \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0645\u0632\u0627\u0645\u0646\u0629...", "success");
+      renderSyncStatus();
+      state.indexSyncPromise = syncCustomerIndex(true);
+      await state.indexSyncPromise;
+      await syncMovementsIndex(true);
+      await loadDashboardMetrics(false);
+      showMessage(els.metricsMessage, "\u062A\u0645\u062A \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0645\u0632\u0627\u0645\u0646\u0629 \u0627\u0644\u0645\u062D\u0644\u064A\u0629 \u0628\u0646\u062C\u0627\u062D.", "success");
+    } catch (err) {
+      handleApiError(err, els.metricsMessage, "\u062A\u0639\u0630\u0631 \u0645\u0633\u062D/\u0625\u0639\u0627\u062F\u0629 \u0645\u0632\u0627\u0645\u0646\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u062D\u0644\u064A\u0629.");
+    } finally {
+      setBusy(els.clearLocalDataBtn, false, "\u0645\u0633\u062D/\u0625\u0639\u0627\u062F\u0629 \u0645\u0632\u0627\u0645\u0646\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u062D\u0644\u064A\u0629");
+      renderSyncStatus();
+    }
+  }
+
   async function restoreSession() {
     const session = getSession();
     if (!session || !session.token || isTokenExpired(session.token)) {
@@ -419,6 +444,64 @@
     }
   }
 
+  function syncTimestampKey(name) {
+    const username = state.session?.user?.username || "anon";
+    return `csmatching.${name}.${username}`;
+  }
+
+  function getSyncStatus() {
+    let indexSyncedAt = 0;
+    let movementsSyncedAt = 0;
+    try { indexSyncedAt = Number(localStorage.getItem(syncTimestampKey("indexSyncedAt")) || 0); } catch (err) {}
+    try { movementsSyncedAt = Number(localStorage.getItem(syncTimestampKey("movementsSyncedAt")) || 0); } catch (err) {}
+    return {
+      indexSyncedAt,
+      movementsSyncedAt,
+      indexCount: Array.isArray(state.customerIndex) ? state.customerIndex.length : 0,
+    };
+  }
+
+  function formatSyncTime(ts) {
+    if (!ts) return "\u0644\u0645 \u062A\u062A\u0645 \u0628\u0639\u062F";
+    try {
+      return new Date(ts).toLocaleString("ar-EG", { hour: "2-digit", minute: "2-digit", year: "numeric", month: "2-digit", day: "2-digit" });
+    } catch (err) {
+      return new Date(ts).toLocaleString();
+    }
+  }
+
+  function renderSyncStatus() {
+    const el = document.getElementById("syncStatusText");
+    if (!el) return;
+    const s = getSyncStatus();
+    const online = navigator.onLine ? "متصل" : "أوفلاين";
+    el.textContent = `الحالة: ${online} | آخر مزامنة العملاء: ${formatSyncTime(s.indexSyncedAt)} | آخر مزامنة الحركات: ${formatSyncTime(s.movementsSyncedAt)} | العملاء المحملون محليًا: ${formatNumber(s.indexCount)}`;
+  }
+
+  async function clearLocalAppData() {
+    const username = state.session?.user?.username || "anon";
+    clearAppCache();
+    try { localStorage.removeItem("csmatching.indexSyncedAt"); } catch (err) {}
+    try { localStorage.removeItem("csmatching.movementsSyncedAt"); } catch (err) {}
+    try { localStorage.removeItem(`csmatching.indexSyncedAt.${username}`); } catch (err) {}
+    try { localStorage.removeItem(`csmatching.movementsSyncedAt.${username}`); } catch (err) {}
+    try { localStorage.removeItem("csmatching.matchDraft.v1"); } catch (err) {}
+    state.customerIndex = null;
+    if ("indexedDB" in window) {
+      await new Promise((resolve) => {
+        try {
+          const req = indexedDB.deleteDatabase("csmatching-db");
+          req.onsuccess = () => resolve();
+          req.onerror = () => resolve();
+          req.onblocked = () => resolve();
+        } catch (err) {
+          resolve();
+        }
+      });
+    }
+    renderSyncStatus();
+  }
+
   async function logout() {
     const hadSession = Boolean(state.session?.token);
     if (hadSession && isApiConfigured()) {
@@ -433,10 +516,8 @@
       }
     }
     clearSession();
-    clearAppCache();
-    state.customerIndex = null;
+    await clearLocalAppData();
     state.searchItems = [];
-    if ("indexedDB" in window) indexedDB.deleteDatabase("csmatching-db");
     state.session = null;
     state.selectedCustomer = null;
     state.pendingSaveRequestId = "";
@@ -466,6 +547,7 @@
     els.sessionBadge.classList.remove("hidden");
     els.logoutBtn.classList.remove("hidden");
     updateCurrentUserHeader(user);
+    renderSyncStatus();
     els.m_performedBy.value = user.displayName || user.username || "";
     if (!els.m_matchDate.value) {
       els.m_matchDate.value = toLocalDateTimeInputValue(new Date());
@@ -542,7 +624,8 @@
     if (!username) return;
     const cached = await idbLoadCustomers(username);
     if (cached) state.customerIndex = cached;
-    const syncedAt = Number(localStorage.getItem("csmatching.indexSyncedAt") || 0);
+    renderSyncStatus();
+    const syncedAt = Number(localStorage.getItem(syncTimestampKey("indexSyncedAt")) || 0);
     if (!force && cached && Date.now() - syncedAt < 6 * 3600000) return;
     try {
       const res = await api.customerIndex();
@@ -550,10 +633,12 @@
       if (items.length) {
         state.customerIndex = items;
         await idbReplaceCustomers(items, username);
-        localStorage.setItem("csmatching.indexSyncedAt", String(Date.now()));
+        localStorage.setItem(syncTimestampKey("indexSyncedAt"), String(Date.now()));
       }
     } catch {
       // Older server or offline: keep cached index / API search fallback.
+    } finally {
+      renderSyncStatus();
     }
   }
   function normalizeLocalSearch(value) {
@@ -597,9 +682,9 @@
     } catch { /* cache is optional */ }
   }
 
-  async function syncMovementsIndex() {
-    const syncedAt = Number(localStorage.getItem("csmatching.movementsSyncedAt") || 0);
-    if (Date.now() - syncedAt < 6 * 3600000) return;
+  async function syncMovementsIndex(force = false) {
+    const syncedAt = Number(localStorage.getItem(syncTimestampKey("movementsSyncedAt")) || 0);
+    if (!force && Date.now() - syncedAt < 6 * 3600000) { renderSyncStatus(); return; }
     try {
       const res = await api.movementsIndex();
       const byAccount = res.byAccount || {};
@@ -622,20 +707,24 @@
         tx.onerror = resolve;
       });
       db.close();
-      localStorage.setItem("csmatching.movementsSyncedAt", String(Date.now()));
+      localStorage.setItem(syncTimestampKey("movementsSyncedAt"), String(Date.now()));
     } catch {
       // Older server/offline: per-customer fetch remains as fallback.
+    } finally {
+      renderSyncStatus();
     }
   }
 
   function prefetchAppData() {
     const run = async () => {
+      renderSyncStatus();
       state.indexSyncPromise = syncCustomerIndex();
       await state.indexSyncPromise;
       await syncMovementsIndex();
       await loadDashboardMetrics(false);
       await loadCustomerWorklist(false);
       await loadMatchHistory(false);
+      renderSyncStatus();
     };
     if ("requestIdleCallback" in window) {
       window.requestIdleCallback(run, { timeout: 3000 });
@@ -2216,6 +2305,7 @@
     if (els.offlineBanner) {
       els.offlineBanner.classList.toggle("hidden", navigator.onLine);
     }
+    renderSyncStatus();
   }
 
   async function installApp() {

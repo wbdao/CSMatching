@@ -9,7 +9,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261216-8" />
+  <link rel="stylesheet" href="css/styles.css?v=20261216-9" />
 </head>
 <body>
   <div class="app-shell">
@@ -181,8 +181,12 @@
                   <p class="section-kicker">مؤشرات الأداء</p>
                   <h2>ملخص المطابقات</h2>
                 </div>
-                <button id="refreshMetricsBtn" class="btn btn-secondary btn-small" type="button">تحديث المؤشرات</button>
+                <div class="metrics-head-actions">
+                  <button id="refreshMetricsBtn" class="btn btn-secondary btn-small" type="button">تحديث المؤشرات</button>
+                  <button id="clearLocalDataBtn" class="btn btn-secondary btn-small" type="button">مسح/إعادة مزامنة البيانات المحلية</button>
+                </div>
               </div>
+              <p id="syncStatusText" class="muted sync-status-text" aria-live="polite"></p>
               <div id="metricsMessage" class="message" aria-live="polite"></div>
               <div class="metrics-grid">
                 <article><span>إجمالي المطابقات</span><strong id="metricTotal">-</strong></article>
@@ -752,8 +756,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261216-8"></script>
-  <script src="js/app.js?v=20261216-8"></script>
+  <script src="js/api.js?v=20261216-9"></script>
+  <script src="js/app.js?v=20261216-9"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>
