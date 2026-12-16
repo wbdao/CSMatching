@@ -173,7 +173,7 @@ function handleRequest_(method, e) {
         result = customerWorklist_(req, user);
         break;
       case "movementsIndex":
-        result = movementsIndex_(user);
+        result = movementsIndex_(req, user);
         break;
       case "customerMovements":
         result = customerMovements_(req, user);
@@ -1807,9 +1807,13 @@ function rebuildMovementSummary_(summarySheet) {
   }
 }
 
-function movementsIndex_(user) {
-  const allowed = new Set(customerIndex_(user).items.map((c) =>
-    normalizeIdentifier_(c.account).toLowerCase()));
+function movementsIndex_(req, user) {
+  const allAccounts = customerIndex_(user).items.map((c) =>
+    normalizeIdentifier_(c.account).toLowerCase()).filter(Boolean).sort();
+  const offset = Math.max(Number(req && req.offset) || 0, 0);
+  const limit = Math.min(Math.max(Number(req && req.limit) || 500, 1), 1000);
+  const chunk = allAccounts.slice(offset, offset + limit);
+  const allowed = new Set(chunk);
   const sheet = getMovementsSheet_();
   const data = readSheetColumnArrays_(sheet, [
     "Account", "Date", "Transaction type", "voucher", "Invoice",
@@ -1833,7 +1837,17 @@ function movementsIndex_(user) {
     ]);
   }
   Object.values(byAccount).forEach((items) => items.reverse());
-  return { ok: true, byAccount: byAccount, summaries: movementSummaryMap_() };
+  const summaries = movementSummaryMap_();
+  const chunkSummaries = {};
+  chunk.forEach((account) => {
+    if (summaries[account]) chunkSummaries[account] = summaries[account];
+  });
+  return {
+    ok: true, byAccount: byAccount, summaries: chunkSummaries,
+    offset: offset, limit: limit, totalAccounts: allAccounts.length,
+    nextOffset: offset + chunk.length < allAccounts.length
+      ? offset + chunk.length : null,
+  };
 }
 
 function customerMovements_(req, user) {
