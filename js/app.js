@@ -1949,7 +1949,7 @@
           </tbody>
         </table>
       </div>`;
-    els.trialBalance.querySelectorAll("[data-trial-field]").forEach((btn) => {
+    (els.trialBalance.querySelectorAll ? els.trialBalance.querySelectorAll("[data-trial-field]") : []).forEach((btn) => {
       btn.addEventListener("click", () => openTrialDetails(
         btn.getAttribute("data-trial-date"),
         btn.getAttribute("data-trial-field"),
