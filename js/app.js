@@ -718,28 +718,40 @@
       return;
     }
     try {
-      const res = await api.movementsIndex();
-      const byAccount = res.byAccount || {};
-      const summaries = res.summaries || {};
       const db = await openIdb();
       const now = Date.now();
       let count = 0;
-      await new Promise((resolve, reject) => {
-        const tx = db.transaction(["movements", "meta"], "readwrite");
-        const store = tx.objectStore("movements");
-        Object.entries(byAccount).forEach(([account, tuples]) => {
-          const key = movementAccountKey(account);
-          if (!key) return;
-          const items = Array.isArray(tuples) ? tuples.map((t) => Array.isArray(t) ? {
-            date: t[0], amount: t[1], mvoucher: t[2], type: t[3],
-            voucher: t[4], invoice: t[5], description: t[6], workerName: t[7],
-          } : t) : [];
-          store.put({
-            account: key, items, cachedAt: now,
-            summary: summaries[key] || {},
+      let offset = 0;
+      // Chunked sync: each request covers 500 accounts, so no single
+      // request hits the timeout or returns an oversized payload.
+      while (offset !== null) {
+        const res = await api.movementsIndex(offset, 500);
+        const byAccount = res.byAccount || {};
+        const summaries = res.summaries || {};
+        await new Promise((resolve, reject) => {
+          const tx = db.transaction(["movements", "meta"], "readwrite");
+          const store = tx.objectStore("movements");
+          Object.entries(byAccount).forEach(([account, tuples]) => {
+            const key = movementAccountKey(account);
+            if (!key) return;
+            const items = Array.isArray(tuples) ? tuples.map((t) => Array.isArray(t) ? {
+              date: t[0], amount: t[1], mvoucher: t[2], type: t[3],
+              voucher: t[4], invoice: t[5], description: t[6], workerName: t[7],
+            } : t) : [];
+            store.put({
+              account: key, items, cachedAt: now,
+              summary: summaries[key] || {},
+            });
+            count += 1;
           });
-          count += 1;
+          tx.oncomplete = resolve;
+          tx.onerror = () => reject(tx.error);
         });
+        offset = res.nextOffset;
+        if (offset === undefined) break; // older server: single response
+      }
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction("meta", "readwrite");
         tx.objectStore("meta").put(
           { username, syncedAt: now, count }, "movementsIndex");
         tx.oncomplete = resolve;
@@ -747,8 +759,9 @@
       });
       db.close();
       localStorage.setItem(syncTimestampKey("movementsSyncedAt"), String(now));
-    } catch {
-      // Older server/offline: keep whatever is already cached locally.
+    } catch (err) {
+      console.warn("Movements sync failed:", err);
+      state.movementsSyncError = err?.message || String(err);
     } finally {
       renderSyncStatus();
     }

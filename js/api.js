@@ -72,7 +72,8 @@ async function fetchWithTimeout(url, options = {}) {
   const controller = new AbortController();
   const timeoutId = setTimeout(() => controller.abort(), APP_CONFIG.REQUEST_TIMEOUT_MS);
   try {
-    return await fetch(url, { ...options, signal: controller.signal });
+    const { timeoutMs: _ignored, ...fetchOptions } = options;
+    return await fetch(url, { ...fetchOptions, signal: controller.signal });
   } catch (err) {
     if (err?.name === "AbortError") {
       const timeoutError = new Error("انتهت مهلة الاتصال بالخادم. تحقق من الاتصال ثم حاول مرة أخرى.");
@@ -87,7 +88,7 @@ async function fetchWithTimeout(url, options = {}) {
   }
 }
 
-async function apiPost(action, payload = {}) {
+async function apiPost(action, payload = {}, timeoutMs) {
   if (!isApiConfigured()) {
     throw new Error("لم يتم ضبط رابط API بعد. راجع ملف js/api.js");
   }
@@ -107,6 +108,7 @@ async function apiPost(action, payload = {}) {
       "Content-Type": "text/plain;charset=utf-8",
     },
     body,
+    timeoutMs,
   });
   return parseApiResponse(response);
 }
@@ -125,7 +127,7 @@ const api = {
     return apiPost("searchCustomers", { q: query });
   },
   customerIndex() {
-    return apiPost("customerIndex", {});
+    return apiPost("customerIndex", {}, 120000);
   },
   getCustomer(account) {
     return apiPost("getCustomer", { account });
@@ -139,8 +141,8 @@ const api = {
   customerWorklist(filters = {}) {
     return apiPost("customerWorklist", filters);
   },
-  movementsIndex() {
-    return apiPost("movementsIndex", {});
+  movementsIndex(offset = 0, limit = 500) {
+    return apiPost("movementsIndex", { offset, limit }, 180000);
   },
   customerMovements(account, limit = 50, fromDate = "", toDate = "") {
     return apiPost("customerMovements", { account, limit, fromDate, toDate });
