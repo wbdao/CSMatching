@@ -3,6 +3,9 @@
 
   const state = {
     session: null,
+    customerIndex: null,
+    indexSyncPromise: null,
+    movementsSyncPromise: null,
     selectedCustomer: null,
     isBusy: false,
     searchRequestSeq: 0,
@@ -285,7 +288,7 @@
       loadMatchHistory(true);
     });
     els.exportMatchesBtn.addEventListener("click", exportMatchHistory);
-    els.refreshMetricsBtn.addEventListener("click", () => loadDashboardMetrics(true));
+    els.refreshMetricsBtn.addEventListener("click", () => loadDashboardMetrics(true, true));
     els.worklistFilters.addEventListener("submit", (e) => {
       e.preventDefault();
       state.worklistOffset = 0;
@@ -363,9 +366,16 @@
       showMessage(els.metricsMessage, "\u062A\u0645 \u0645\u0633\u062D \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u062D\u0644\u064A\u0629. \u062C\u0627\u0631\u064D \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0645\u0632\u0627\u0645\u0646\u0629...", "success");
       renderSyncStatus();
       state.indexSyncPromise = syncCustomerIndex(true);
-      await state.indexSyncPromise;
-      await syncMovementsIndex(true);
-      await loadDashboardMetrics(false);
+      state.movementsSyncPromise = syncMovementsIndex(true);
+      await Promise.allSettled([
+        state.indexSyncPromise,
+        state.movementsSyncPromise,
+      ]);
+      await Promise.allSettled([
+        loadDashboardMetrics(false, true),
+        loadCustomerWorklist(false, true),
+        loadMatchHistory(false, true),
+      ]);
       showMessage(els.metricsMessage, "\u062A\u0645\u062A \u0625\u0639\u0627\u062F\u0629 \u0627\u0644\u0645\u0632\u0627\u0645\u0646\u0629 \u0627\u0644\u0645\u062D\u0644\u064A\u0629 \u0628\u0646\u062C\u0627\u062D.", "success");
     } catch (err) {
       handleApiError(err, els.metricsMessage, "\u062A\u0639\u0630\u0631 \u0645\u0633\u062D/\u0625\u0639\u0627\u062F\u0629 \u0645\u0632\u0627\u0645\u0646\u0629 \u0627\u0644\u0628\u064A\u0627\u0646\u0627\u062A \u0627\u0644\u0645\u062D\u0644\u064A\u0629.");
@@ -487,6 +497,8 @@
     try { localStorage.removeItem(`csmatching.movementsSyncedAt.${username}`); } catch (err) {}
     try { localStorage.removeItem("csmatching.matchDraft.v1"); } catch (err) {}
     state.customerIndex = null;
+    state.indexSyncPromise = null;
+    state.movementsSyncPromise = null;
     if ("indexedDB" in window) {
       await new Promise((resolve) => {
         try {
@@ -665,23 +677,11 @@
         req.onerror = () => resolve(null);
       });
       db.close();
-      return row && Date.now() - row.cachedAt < 6 * 3600000 ? row : null;
+      // Freshness is governed by the one-time movements sync timestamp, so
+      // stored rows stay usable offline instead of expiring per row.
+      return row || null;
     } catch { return null; }
   }
-  async function idbPutMovements(account, summary, items) {
-    try {
-      const db = await openIdb();
-      await new Promise((resolve) => {
-        const tx = db.transaction("movements", "readwrite");
-        tx.objectStore("movements").put(
-          { account, summary, items, cachedAt: Date.now() });
-        tx.oncomplete = resolve;
-        tx.onerror = resolve;
-      });
-      db.close();
-    } catch { /* cache is optional */ }
-  }
-
   async function syncMovementsIndex(force = false) {
     const syncedAt = Number(localStorage.getItem(syncTimestampKey("movementsSyncedAt")) || 0);
     if (!force && Date.now() - syncedAt < 6 * 3600000) { renderSyncStatus(); return; }
@@ -716,14 +716,24 @@
   }
 
   function prefetchAppData() {
+    // Start the one-time local dataset fetch immediately so an early search
+    // or selection can await these same promises (no duplicate requests).
+    renderSyncStatus();
+    if (!state.indexSyncPromise) state.indexSyncPromise = syncCustomerIndex();
+    if (!state.movementsSyncPromise) state.movementsSyncPromise = syncMovementsIndex();
+
     const run = async () => {
-      renderSyncStatus();
-      state.indexSyncPromise = syncCustomerIndex();
-      await state.indexSyncPromise;
-      await syncMovementsIndex();
-      await loadDashboardMetrics(false);
-      await loadCustomerWorklist(false);
-      await loadMatchHistory(false);
+      await Promise.allSettled([
+        state.indexSyncPromise,
+        state.movementsSyncPromise,
+      ]);
+      // Everything below is a cache-backed initial load; later filter and
+      // pagination actions read from the cache instead of the server.
+      await Promise.allSettled([
+        loadDashboardMetrics(false),
+        loadCustomerWorklist(false),
+        loadMatchHistory(false),
+      ]);
       renderSyncStatus();
     };
     if ("requestIdleCallback" in window) {
@@ -1219,12 +1229,12 @@
     } catch (err) {}
   }
 
-  async function loadDashboardMetrics(showLoading) {
+  async function loadDashboardMetrics(showLoading, force = false) {
     if (!ensureSession()) return;
     const cached = readCache("metrics", CACHE_TTL_MS);
     if (cached) {
       renderDashboardMetrics(cached.data);
-      if (cached.fresh && !showLoading) return;
+      if (cached.fresh && !force) return;
     }
     setBusy(els.refreshMetricsBtn, true, "جارٍ التحديث...");
     try {
@@ -1281,7 +1291,7 @@
     els.metricsByUser.innerHTML = renderRanks(byUser, "name");
   }
 
-  async function loadCustomerWorklist(showLoading) {
+  async function loadCustomerWorklist(showLoading, force = false) {
     if (!ensureSession()) return;
     const requestSeq = ++state.worklistRequestSeq;
     if (showLoading) {
@@ -1310,7 +1320,9 @@
       state.worklistTotal = Number(cached.data.total) || 0;
       state.worklistResponse = cached.data;
       renderCustomerWorklist(cached.data);
-      if (cached.fresh && !showLoading) return;
+      // Applying a filter or paginating reuses cached data. Only the initial
+      // open (stale cache) or an explicit force hits the server again.
+      if (!force && (showLoading || cached.fresh)) return;
     } else {
       const cachedOptions = readCache("worklistFilterOptions", FILTER_OPTIONS_TTL_MS);
       if (cachedOptions) fillWorklistFilterOptions(cachedOptions.data);
@@ -1427,20 +1439,29 @@
     els.worklistNextBtn.disabled = to >= state.worklistTotal;
   }
 
-  async function loadAuditLog(showLoading) {
+  async function loadAuditLog(showLoading, force = false) {
     if (!ensureSession()) return;
     const requestSeq = ++state.auditRequestSeq;
     if (showLoading) {
       els.auditList.innerHTML = '<div class="empty-state">جارٍ تحميل سجل التدقيق...</div>';
     }
+    const payload = {
+      q: els.auditSearch.value.trim(),
+      actionType: els.auditActionType.value,
+      limit: state.auditLimit,
+      offset: state.auditOffset,
+    };
+    const cacheName = "audit." + JSON.stringify(payload);
+    const cached = readCache(cacheName, CACHE_TTL_MS);
+    if (cached) {
+      state.auditTotal = Number(cached.data.total) || 0;
+      renderAuditLog(Array.isArray(cached.data.items) ? cached.data.items : []);
+      if (!force && (showLoading || cached.fresh)) return;
+    }
     setBusy(els.auditSearchBtn, true, "جارٍ البحث...");
     try {
-      const res = await api.adminListAuditLog({
-        q: els.auditSearch.value.trim(),
-        actionType: els.auditActionType.value,
-        limit: state.auditLimit,
-        offset: state.auditOffset,
-      });
+      const res = await api.adminListAuditLog(payload);
+      writeCache(cacheName, res);
       if (requestSeq !== state.auditRequestSeq) return;
       state.auditTotal = Number(res.total) || 0;
       renderAuditLog(Array.isArray(res.items) ? res.items : []);
@@ -1509,7 +1530,7 @@
     };
   }
 
-  async function loadMatchHistory(showLoading) {
+  async function loadMatchHistory(showLoading, force = false) {
     if (!ensureSession()) return;
     const requestSeq = ++state.historyRequestSeq;
     if (showLoading) {
@@ -1521,7 +1542,8 @@
     if (cached) {
       state.historyTotal = Number(cached.data.total) || 0;
       renderMatchHistory(Array.isArray(cached.data.items) ? cached.data.items : []);
-      if (cached.fresh && !showLoading) return;
+      // Filter/pagination reads the local cache; no extra server call.
+      if (!force && (showLoading || cached.fresh)) return;
     }
     setBusy(els.historySearchBtn, true, "جارٍ البحث...");
     try {
@@ -1634,12 +1656,18 @@
     setBusy(els.searchBtn, true, "جارٍ البحث...");
     els.searchResults.innerHTML = '<div class="empty-state">جارٍ البحث...</div>';
     try {
-      if (!state.customerIndex?.length && state.indexSyncPromise) {
+      if (!state.customerIndex?.length) {
+        // The customer index is fetched once on open; wait for that request
+        // instead of running a new server search on every submit.
+        if (!state.indexSyncPromise) state.indexSyncPromise = syncCustomerIndex();
         await state.indexSyncPromise;
+        if (!state.customerIndex?.length) {
+          els.searchResults.innerHTML = '<div class="empty-state">لا توجد بيانات عملاء محلية للبحث.</div>';
+          showMessage(els.searchMessage, "لا توجد بيانات محلية. استخدم زر مسح/إعادة مزامنة البيانات المحلية.", "warn");
+          return;
+        }
       }
-      const res = state.customerIndex?.length
-        ? localSearchCustomers(q)
-        : await api.searchCustomers(q);
+      const res = localSearchCustomers(q);
       if (requestSeq !== state.searchRequestSeq) return;
       const items = Array.isArray(res.items) ? res.items : [];
       renderSearchResults(items);
@@ -1710,40 +1738,25 @@
     const sameAccount = (c) =>
       String(c.account || "").trim().toLowerCase() ===
       String(account || "").trim().toLowerCase();
-    let local = (state.searchItems || []).find(sameAccount) ||
+    const findLocal = () => (state.searchItems || []).find(sameAccount) ||
       (state.customerIndex || []).find(sameAccount);
-    if (!local && state.indexSyncPromise) {
+    let local = findLocal();
+    if (!local) {
+      // Selection must not trigger a per-customer server lookup.
+      if (!state.indexSyncPromise) state.indexSyncPromise = syncCustomerIndex();
       await state.indexSyncPromise;
-      local = (state.customerIndex || []).find(sameAccount);
+      local = findLocal();
     }
-    if (local) {
-      const previousAccount = String(state.selectedCustomer?.account || "");
-      state.selectedCustomer = local;
-      renderCustomer(local);
-      prefillMatchFormFromCustomer(local, previousAccount !== String(local.account || ""));
-      showMessage(els.searchMessage, "تم تحميل بيانات العميل. يمكنك مراجعة بياناته الآن.", "success");
-      showView("customer");
+    if (!local) {
+      showMessage(els.searchMessage, "العميل غير موجود في البيانات المحلية. استخدم زر مسح/إعادة مزامنة البيانات المحلية.", "warn");
       return;
     }
-    const requestSeq = ++state.customerRequestSeq;
-    clearMessage(els.saveMessage);
-    showMessage(els.searchMessage, "جارٍ تحميل بيانات العميل...", "info");
-    try {
-      const res = await api.getCustomer(account);
-      if (requestSeq !== state.customerRequestSeq) return;
-      const customer = res.customer || res.item || null;
-      if (!customer) throw new Error("لم يتم العثور على بيانات العميل.");
-      const previousAccount = String(state.selectedCustomer?.account || "");
-      const isDifferentCustomer = previousAccount !== String(customer.account || "");
-      state.selectedCustomer = customer;
-      renderCustomer(customer);
-      prefillMatchFormFromCustomer(customer, isDifferentCustomer);
-      showMessage(els.searchMessage, "تم تحميل بيانات العميل. يمكنك مراجعة بياناته الآن.", "success");
-      showView("customer");
-    } catch (err) {
-      if (requestSeq !== state.customerRequestSeq) return;
-      handleApiError(err, els.searchMessage, "تعذر تحميل بيانات العميل.");
-    }
+    const previousAccount = String(state.selectedCustomer?.account || "");
+    state.selectedCustomer = local;
+    renderCustomer(local);
+    prefillMatchFormFromCustomer(local, previousAccount !== String(local.account || ""));
+    showMessage(els.searchMessage, "تم تحميل بيانات العميل من البيانات المحلية.", "success");
+    showView("customer");
   }
 
   function computeTrialBalanceClient(items, fromDateValue, toDateValue) {
@@ -1912,22 +1925,22 @@
     state.customerMovements = null;
     els.trialBalance.innerHTML = "";
     els.movementSummary.innerHTML = "";
-    const cached = await idbGetMovements(account);
-    if (cached && state.selectedCustomer?.account === account) {
+
+    let cached = await idbGetMovements(account);
+    if (!cached && state.movementsSyncPromise) {
+      els.movementList.innerHTML = '<div class="empty-state">جارٍ تجهيز الحركات من البيانات المحلية...</div>';
+      await state.movementsSyncPromise;
+      cached = await idbGetMovements(account);
+    }
+    if (state.selectedCustomer?.account !== account) return;
+    if (cached) {
       renderCustomerMovements(cached.summary, cached.items || []);
       return;
     }
-    els.movementList.innerHTML = '<div class="empty-state">جارٍ تحميل حركات العميل...</div>';
-    try {
-      const res = await api.customerMovements(account, 5000);
-      if (state.selectedCustomer?.account !== account) return;
-      const items = Array.isArray(res.items) ? res.items : [];
-      renderCustomerMovements(res.summary, items);
-      idbPutMovements(account, res.summary || {}, items);
-    } catch (err) {
-      els.movementList.innerHTML =
-        '<div class="empty-state">تعذر تحميل حركات العميل حاليًا.</div>';
-    }
+    // Movements are fetched once on open (movementsIndex). Do not fetch a
+    // single customer again just because it was selected.
+    els.movementList.innerHTML =
+      '<div class="empty-state">لا توجد حركات محفوظة محليًا لهذا العميل. استخدم زر مسح/إعادة مزامنة البيانات المحلية.</div>';
   }
 
   function formatDateTime(value) {
