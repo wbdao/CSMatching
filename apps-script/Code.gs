@@ -172,6 +172,9 @@ function handleRequest_(method, e) {
       case "customerWorklist":
         result = customerWorklist_(req, user);
         break;
+      case "movementsIndex":
+        result = movementsIndex_(user);
+        break;
       case "customerMovements":
         result = customerMovements_(req, user);
         break;
@@ -1802,6 +1805,35 @@ function rebuildMovementSummary_(summarySheet) {
   } finally {
     lock.releaseLock();
   }
+}
+
+function movementsIndex_(user) {
+  const allowed = new Set(customerIndex_(user).items.map((c) =>
+    normalizeIdentifier_(c.account).toLowerCase()));
+  const sheet = getMovementsSheet_();
+  const data = readSheetColumnArrays_(sheet, [
+    "Account", "Date", "Transaction type", "voucher", "Invoice",
+    "Description", "Amount", "Mvoucher", "المندوب",
+  ]);
+  const col = (name, i) => data.columns[normalizeHeader_(name)]
+    ? data.columns[normalizeHeader_(name)][i][0] : "";
+  const byAccount = {};
+  for (let i = 0; i < data.rowCount; i++) {
+    const account = normalizeIdentifier_(col("Account", i));
+    if (!allowed.has(account.toLowerCase())) continue;
+    (byAccount[account] || (byAccount[account] = [])).push({
+      date: dateToIso_(col("Date", i)),
+      type: normalizeString_(col("Transaction type", i)),
+      voucher: normalizeIdentifier_(col("voucher", i)),
+      invoice: normalizeIdentifier_(col("Invoice", i)),
+      description: normalizeString_(col("Description", i)),
+      amount: toNumberOrString_(col("Amount", i)),
+      mvoucher: normalizeString_(col("Mvoucher", i)),
+      workerName: normalizeString_(col("المندوب", i)),
+    });
+  }
+  Object.values(byAccount).forEach((items) => items.reverse());
+  return { ok: true, byAccount: byAccount, summaries: movementSummaryMap_() };
 }
 
 function customerMovements_(req, user) {

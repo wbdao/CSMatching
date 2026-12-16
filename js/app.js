@@ -597,10 +597,28 @@
     } catch { /* cache is optional */ }
   }
 
+  async function syncMovementsIndex() {
+    const syncedAt = Number(localStorage.getItem("csmatching.movementsSyncedAt") || 0);
+    if (Date.now() - syncedAt < 6 * 3600000) return;
+    try {
+      const res = await api.movementsIndex();
+      const byAccount = res.byAccount || {};
+      const summaries = res.summaries || {};
+      for (const [account, items] of Object.entries(byAccount)) {
+        await idbPutMovements(
+          account, summaries[account.toLowerCase()] || {}, items);
+      }
+      localStorage.setItem("csmatching.movementsSyncedAt", String(Date.now()));
+    } catch {
+      // Older server/offline: per-customer fetch remains as fallback.
+    }
+  }
+
   function prefetchAppData() {
     const run = async () => {
       state.indexSyncPromise = syncCustomerIndex();
       await state.indexSyncPromise;
+      await syncMovementsIndex();
       await loadDashboardMetrics(false);
       await loadCustomerWorklist(false);
       await loadMatchHistory(false);
