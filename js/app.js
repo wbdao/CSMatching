@@ -1586,8 +1586,15 @@
 
   async function loadCustomer(account) {
     if (!ensureSession()) return;
-    const local = (state.searchItems || []).find((c) => c.account === account) ||
-      (state.customerIndex || []).find((c) => c.account === account);
+    const sameAccount = (c) =>
+      String(c.account || "").trim().toLowerCase() ===
+      String(account || "").trim().toLowerCase();
+    let local = (state.searchItems || []).find(sameAccount) ||
+      (state.customerIndex || []).find(sameAccount);
+    if (!local && state.indexSyncPromise) {
+      await state.indexSyncPromise;
+      local = (state.customerIndex || []).find(sameAccount);
+    }
     if (local) {
       const previousAccount = String(state.selectedCustomer?.account || "");
       state.selectedCustomer = local;
