@@ -489,10 +489,16 @@
   // --- IndexedDB customer index (phase 1: local search) ---
   function openIdb() {
     return new Promise((resolve, reject) => {
-      const request = indexedDB.open("csmatching-db", 1);
+      const request = indexedDB.open("csmatching-db", 2);
       request.onupgradeneeded = () => {
-        request.result.createObjectStore("customers", { keyPath: "account" });
-        request.result.createObjectStore("meta");
+        const db = request.result;
+        if (!db.objectStoreNames.contains("customers")) {
+          db.createObjectStore("customers", { keyPath: "account" });
+        }
+        if (!db.objectStoreNames.contains("meta")) db.createObjectStore("meta");
+        if (!db.objectStoreNames.contains("movements")) {
+          db.createObjectStore("movements", { keyPath: "account" });
+        }
       };
       request.onsuccess = () => resolve(request.result);
       request.onerror = () => reject(request.error);
@@ -531,17 +537,20 @@
       return items.length ? items : null;
     } catch { return null; }
   }
-  async function syncCustomerIndex() {
+  async function syncCustomerIndex(force = false) {
     const username = state.session?.user?.username || "";
     if (!username) return;
     const cached = await idbLoadCustomers(username);
     if (cached) state.customerIndex = cached;
+    const syncedAt = Number(localStorage.getItem("csmatching.indexSyncedAt") || 0);
+    if (!force && cached && Date.now() - syncedAt < 6 * 3600000) return;
     try {
       const res = await api.customerIndex();
       const items = Array.isArray(res.items) ? res.items : [];
       if (items.length) {
         state.customerIndex = items;
         await idbReplaceCustomers(items, username);
+        localStorage.setItem("csmatching.indexSyncedAt", String(Date.now()));
       }
     } catch {
       // Older server or offline: keep cached index / API search fallback.
@@ -562,9 +571,36 @@
     return { items: matches.slice(0, 50), hasMore: matches.length > 50 };
   }
 
+  async function idbGetMovements(account) {
+    try {
+      const db = await openIdb();
+      const row = await new Promise((resolve) => {
+        const req = db.transaction("movements").objectStore("movements").get(account);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+      db.close();
+      return row && Date.now() - row.cachedAt < 6 * 3600000 ? row : null;
+    } catch { return null; }
+  }
+  async function idbPutMovements(account, summary, items) {
+    try {
+      const db = await openIdb();
+      await new Promise((resolve) => {
+        const tx = db.transaction("movements", "readwrite");
+        tx.objectStore("movements").put(
+          { account, summary, items, cachedAt: Date.now() });
+        tx.oncomplete = resolve;
+        tx.onerror = resolve;
+      });
+      db.close();
+    } catch { /* cache is optional */ }
+  }
+
   function prefetchAppData() {
     const run = async () => {
-      await syncCustomerIndex();
+      state.indexSyncPromise = syncCustomerIndex();
+      await state.indexSyncPromise;
       await loadDashboardMetrics(false);
       await loadCustomerWorklist(false);
       await loadMatchHistory(false);
@@ -1477,6 +1513,9 @@
     setBusy(els.searchBtn, true, "جارٍ البحث...");
     els.searchResults.innerHTML = '<div class="empty-state">جارٍ البحث...</div>';
     try {
+      if (!state.customerIndex?.length && state.indexSyncPromise) {
+        await state.indexSyncPromise;
+      }
       const res = state.customerIndex?.length
         ? localSearchCustomers(q)
         : await api.searchCustomers(q);
@@ -1712,41 +1751,51 @@
       </div>`;
   }
 
+  function renderCustomerMovements(summary, items) {
+    const sum = summary || {};
+    const days = sum.lastPaymentAt
+      ? Math.floor((Date.now() - new Date(sum.lastPaymentAt).getTime()) / 86400000)
+      : null;
+    els.movementSummary.innerHTML = `
+      <span>آخر دفعة: ${escapeHtml(sum.lastPaymentAt ? formatDateTime(sum.lastPaymentAt) : "-")}
+        ${sum.lastPaymentAmount !== "" && sum.lastPaymentAmount !== undefined ? `(${escapeHtml(formatNumber(sum.lastPaymentAmount))})` : ""}
+        ${days !== null ? `· منذ ${days} يوم` : ""}</span>
+      <span>آخر شراء: ${escapeHtml(sum.lastSaleAt ? formatDateTime(sum.lastSaleAt) : "-")}</span>
+      <span>عدد الدفعات: ${escapeHtml(sum.paymentCount ?? 0)}</span>
+      ${sum.chequeReturns ? `<span class="cheque-alert">تنبيه: شيكات مرتدة ${escapeHtml(sum.chequeReturns)}</span>` : ""}`;
+    state.customerMovements = items;
+    renderTrialBalance(computeTrialBalanceClient(
+      items, els.trialFromDate.value, els.trialToDate.value));
+    const typeLabel = (t) => t === "Payment" ? "دفعة"
+      : t === "Sales order" ? "مبيعات"
+      : t === "General journal" ? "قيد عام" : t || "-";
+    els.movementList.innerHTML = items.length ? items.slice(0, 50).map((item) => `
+      <div class="movement-row">
+        <span>${escapeHtml(item.date ? formatDateTime(item.date) : "-")}</span>
+        <strong>${escapeHtml(typeLabel(item.type))}</strong>
+        <span>${escapeHtml(formatNumber(item.amount))}</span>
+        <span>${escapeHtml(item.voucher || item.invoice || "")}</span>
+        <span>${escapeHtml(item.description && item.description !== "0" ? item.description : "")}</span>
+      </div>`).join("")
+      : '<div class="empty-state">لا توجد حركات مسجلة لهذا العميل.</div>';
+  }
+
   async function loadCustomerMovements(account) {
     state.customerMovements = null;
     els.trialBalance.innerHTML = "";
     els.movementSummary.innerHTML = "";
+    const cached = await idbGetMovements(account);
+    if (cached && state.selectedCustomer?.account === account) {
+      renderCustomerMovements(cached.summary, cached.items || []);
+      return;
+    }
     els.movementList.innerHTML = '<div class="empty-state">جارٍ تحميل حركات العميل...</div>';
     try {
       const res = await api.customerMovements(account, 5000);
       if (state.selectedCustomer?.account !== account) return;
-      const sum = res.summary || {};
-      const days = sum.lastPaymentAt
-        ? Math.floor((Date.now() - new Date(sum.lastPaymentAt).getTime()) / 86400000)
-        : null;
-      els.movementSummary.innerHTML = `
-        <span>آخر دفعة: ${escapeHtml(sum.lastPaymentAt ? formatDateTime(sum.lastPaymentAt) : "-")}
-          ${sum.lastPaymentAmount !== "" && sum.lastPaymentAmount !== undefined ? `(${escapeHtml(formatNumber(sum.lastPaymentAmount))})` : ""}
-          ${days !== null ? `· منذ ${days} يوم` : ""}</span>
-        <span>آخر شراء: ${escapeHtml(sum.lastSaleAt ? formatDateTime(sum.lastSaleAt) : "-")}</span>
-        <span>عدد الدفعات: ${escapeHtml(sum.paymentCount ?? 0)}</span>
-        ${sum.chequeReturns ? `<span class="cheque-alert">تنبيه: شيكات مرتدة ${escapeHtml(sum.chequeReturns)}</span>` : ""}`;
       const items = Array.isArray(res.items) ? res.items : [];
-      state.customerMovements = items;
-      renderTrialBalance(computeTrialBalanceClient(
-        items, els.trialFromDate.value, els.trialToDate.value));
-      const typeLabel = (t) => t === "Payment" ? "دفعة"
-        : t === "Sales order" ? "مبيعات"
-        : t === "General journal" ? "قيد عام" : t || "-";
-      els.movementList.innerHTML = items.length ? items.slice(0, 50).map((item) => `
-        <div class="movement-row">
-          <span>${escapeHtml(item.date ? formatDateTime(item.date) : "-")}</span>
-          <strong>${escapeHtml(typeLabel(item.type))}</strong>
-          <span>${escapeHtml(formatNumber(item.amount))}</span>
-          <span>${escapeHtml(item.voucher || item.invoice || "")}</span>
-          <span>${escapeHtml(item.description && item.description !== "0" ? item.description : "")}</span>
-        </div>`).join("")
-        : '<div class="empty-state">لا توجد حركات مسجلة لهذا العميل.</div>';
+      renderCustomerMovements(res.summary, items);
+      idbPutMovements(account, res.summary || {}, items);
     } catch (err) {
       els.movementList.innerHTML =
         '<div class="empty-state">تعذر تحميل حركات العميل حاليًا.</div>';

@@ -1046,15 +1046,6 @@ function findAllowedCustomer_(account, user) {
   return allowedMatches[0];
 }
 
-function getCustomerRows_() {
-  const layout = getCustomerSheetLayout_();
-  const customers = [];
-  for (let rowNumber = 2; rowNumber <= layout.lastRow; rowNumber++) {
-    customers.push(readCustomerByRowNumber_(layout, rowNumber));
-  }
-  return customers;
-}
-
 function mapCustomerRow_(row) {
   return {
     account: normalizeIdentifier_(row.account),
@@ -1846,74 +1837,6 @@ function customerMovements_(req, user) {
     ok: true, account: account, summary: summary,
     items: items.slice(-limit).reverse(),
   };
-}
-
-function computeTrialBalance_(sheet, account, fromDateValue, toDateValue) {
-  const fromDate = fromDateValue ? new Date(fromDateValue) : null;
-  const toDate = toDateValue ? new Date(toDateValue) : null;
-  const data = readSheetColumnArrays_(sheet, [
-    "Account", "Date", "Amount", "Mvoucher",
-  ]);
-  const col = (name, i) => data.columns[normalizeHeader_(name)]
-    ? data.columns[normalizeHeader_(name)][i][0] : "";
-  const daily = {};
-  const tb = {
-    opening: 0, sales: 0, returns: 0, salesDiscount: 0,
-    cashCollection: 0, chequeCollection: 0, discounts: 0,
-    transfers: 0, vendors: 0, other: 0,
-    fromDate: fromDate && isValidDate_(fromDate) ? fromDate.toISOString() : "",
-    toDate: toDate && isValidDate_(toDate) ? toDate.toISOString() : "",
-  };
-  for (let i = 0; i < data.rowCount; i++) {
-    if (normalizeIdentifier_(col("Account", i)).toLowerCase() !==
-        account.toLowerCase()) continue;
-    const amount = Number(col("Amount", i)) || 0;
-    const rawDate = col("Date", i);
-    const when = rawDate instanceof Date ? rawDate : new Date(rawDate);
-    const time = isValidDate_(when) ? when.getTime() : 0;
-    if (fromDate && isValidDate_(fromDate) && time < fromDate.getTime()) {
-      tb.opening += amount;
-      continue;
-    }
-    if (toDate && isValidDate_(toDate) && time > toDate.getTime()) continue;
-    const code = normalizeString_(col("Mvoucher", i)).toUpperCase();
-    const dayKey = time ? new Date(time).toISOString().slice(0, 10) : "";
-    const day = dayKey ? (daily[dayKey] || (daily[dayKey] = {
-      date: dayKey, sales: 0, returns: 0, salesDiscount: 0, discounts: 0,
-      transfers: 0, cashCollection: 0, chequeCollection: 0, other: 0,
-    })) : null;
-    if (!fromDate && code === "OB00") tb.opening += amount;
-    else if (code === "CUSI") { tb.sales += amount; if (day) day.sales += amount; }
-    else if (code === "SCNV") { tb.returns += -amount; if (day) day.returns += -amount; }
-    else if (code === "FRTV" || code === "FTXV") { tb.salesDiscount += -amount; if (day) day.salesDiscount += -amount; }
-    else if (code === "CUST") { tb.cashCollection += -amount; if (day) day.cashCollection += -amount; }
-    else if (code === "CHEC") { tb.chequeCollection += -amount; if (day) day.chequeCollection += -amount; }
-    else if (code === "DIS-" || code === "GL-0") { tb.discounts += -amount; if (day) day.discounts += -amount; }
-    else if (code === "CUTR") { tb.transfers += amount; if (day) day.transfers += amount; }
-    else if (code.indexOf("VEND") === 0 || code === "VENI") { tb.vendors += amount; if (day) day.other += amount; }
-    else { tb.other += amount; if (day) day.other += amount; }
-  }
-  tb.netSales = tb.sales - tb.returns - tb.salesDiscount;
-  tb.netCollections = tb.cashCollection + tb.chequeCollection;
-  tb.closing = tb.opening + tb.netSales - tb.netCollections - tb.discounts +
-    tb.transfers + tb.vendors + tb.other;
-  Object.keys(tb).forEach((key) => {
-    if (typeof tb[key] === "number") tb[key] = roundTo_(tb[key], 2);
-  });
-  let running = tb.opening;
-  tb.daily = Object.keys(daily).sort().map((key) => {
-    const d = daily[key];
-    d.opening = roundTo_(running, 2);
-    d.netSales = roundTo_(d.sales - d.returns - d.salesDiscount, 2);
-    d.netCollections = roundTo_(d.cashCollection + d.chequeCollection, 2);
-    running += d.netSales - d.netCollections - d.discounts + d.transfers + d.other;
-    d.closing = roundTo_(running, 2);
-    Object.keys(d).forEach((k) => {
-      if (typeof d[k] === "number") d[k] = roundTo_(d[k], 2);
-    });
-    return d;
-  });
-  return tb;
 }
 
 function appendAuditLog_(actor, action, targetType, targetId, details) {
