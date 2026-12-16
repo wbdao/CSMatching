@@ -223,11 +223,14 @@
     els.loginForm.addEventListener("submit", onLoginSubmit);
     els.logoutBtn.addEventListener("click", logout);
     els.trialApplyBtn.addEventListener("click", () => {
+      // Display only: recompute from movements already loaded in the
+      // frontend. Never call the API from this button.
       if (Array.isArray(state.customerMovements)) {
         renderTrialBalance(computeTrialBalanceClient(
           state.customerMovements, els.trialFromDate.value, els.trialToDate.value));
-      } else if (state.selectedCustomer?.account) {
-        loadCustomerMovements(state.selectedCustomer.account);
+      } else {
+        els.trialBalance.innerHTML =
+          '<div class="empty-state">حركات العميل لسه بتتحمل، استنى ثواني واضغط عرض الميزان تاني.</div>';
       }
     });
     els.searchForm.addEventListener("submit", onSearchSubmit);
@@ -1616,6 +1619,8 @@
   }
 
   async function loadCustomerMovements(account) {
+    state.customerMovements = null;
+    els.trialBalance.innerHTML = "";
     els.movementSummary.innerHTML = "";
     els.movementList.innerHTML = '<div class="empty-state">جارٍ تحميل حركات العميل...</div>';
     try {
