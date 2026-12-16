@@ -1816,9 +1816,8 @@
   }
 
   function computeTrialBalanceClient(items, fromDateValue, toDateValue) {
-    const fromTime = fromDateValue ? new Date(fromDateValue).getTime() : null;
-    const toTime = toDateValue
-      ? new Date(toDateValue).getTime() + 86399999 : null;
+    const fromKey = fromDateValue || null;
+    const toKey = toDateValue || null;
     const tb = {
       opening: 0, sales: 0, returns: 0, salesDiscount: 0,
       cashCollection: 0, chequeCollection: 0, discounts: 0,
@@ -1829,17 +1828,16 @@
       new Date(a.date || 0) - new Date(b.date || 0));
     sorted.forEach((item) => {
       const amount = Number(item.amount) || 0;
-      const time = item.date ? new Date(item.date).getTime() : 0;
-      if (fromTime !== null && time < fromTime) {
-        tb.opening += amount;
-        return;
-      }
-      if (toTime !== null && time > toTime) return;
       const code = String(item.mvoucher || "").trim().toUpperCase();
       const parsed = item.date ? new Date(item.date) : null;
       const dayKey = parsed && !Number.isNaN(parsed.getTime())
         ? `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`
         : "";
+      if (fromKey !== null && dayKey && dayKey < fromKey) {
+        tb.opening += amount;
+        return;
+      }
+      if (toKey !== null && dayKey && dayKey > toKey) return;
       const day = dayKey ? (daily[dayKey] || (daily[dayKey] = {
         date: dayKey, sales: 0, returns: 0, salesDiscount: 0, discounts: 0,
         transfers: 0, cashCollection: 0, chequeCollection: 0, other: 0,
@@ -1849,7 +1847,7 @@
         if (day && field in day) day[field] += value;
         else if (day) day.other += value;
       };
-      if (fromTime === null && code === "OB00") tb.opening += amount;
+      if (fromKey === null && code === "OB00") tb.opening += amount;
       else if (code === "CUSI") add("sales", amount);
       else if (code === "SCNV") add("returns", -amount);
       else if (code === "FRTV" || code === "FTXV") add("salesDiscount", -amount);
