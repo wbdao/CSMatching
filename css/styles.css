@@ -1187,3 +1187,10 @@ body:not(.is-authenticated) .sidebar-nav { opacity: 0.45; pointer-events: none; 
   animation: loader-spin 0.8s linear infinite;
 }
 @keyframes loader-spin { to { transform: rotate(360deg); } }
+
+.trial-cell-btn { background:none;border:none;color:#0f766e;font:inherit;font-weight:700;cursor:pointer;text-decoration:underline dotted;padding:2px 4px; }
+.trial-modal { position:fixed;inset:0;z-index:1300;background:rgba(2,32,31,.55);display:flex;align-items:center;justify-content:center;padding:16px; }
+.trial-modal.hidden { display:none; }
+.trial-modal-card { background:var(--card,#fff);color:inherit;border-radius:18px;max-width:720px;width:100%;max-height:85dvh;display:flex;flex-direction:column;box-shadow:0 24px 60px rgba(0,0,0,.3); }
+.trial-modal-head { display:flex;justify-content:space-between;align-items:center;padding:16px 18px;border-bottom:1px solid rgba(0,0,0,.08); }
+.trial-modal-body { overflow:auto;padding:12px 18px; }
