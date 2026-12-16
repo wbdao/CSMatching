@@ -149,6 +149,7 @@ python -m http.server 8080
 
 ## ملفات المشروع
 - `docs/TASKS.md` خطة التنفيذ والمتطلبات
+- `docs/ROADMAP.md` ملخص الحالة الحالية وخطة الخطوات التالية
 - `index.html` واجهة النظام
 - `css/styles.css` التنسيق
 - `js/api.js` إعدادات واستدعاءات API
