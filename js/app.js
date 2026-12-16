@@ -1900,6 +1900,7 @@
         : date.toLocaleDateString("en-GB");
     };
     const daily = Array.isArray(tb.daily) ? tb.daily : [];
+    const showOther = ((Number(tb.other) || 0) + (Number(tb.vendors) || 0)) !== 0;
     const cell = (d, field, label) => {
       const value = Number(d[field]) || 0;
       if (!value) return "<td>-</td>";
@@ -1919,6 +1920,7 @@
         ${cell(d, "cashCollection", "تحصيل نقدي")}
         ${cell(d, "chequeCollection", "تحصيل شيكات")}
         <td>${escapeHtml(money(d.netCollections))}</td>
+        ${showOther ? cell(d, "other", "أخرى") : ""}
         <td><strong>${escapeHtml(money(d.closing))}</strong></td>
       </tr>`).join("");
     els.trialBalance.innerHTML = `
@@ -1928,10 +1930,10 @@
             <th>اليوم</th><th>التاريخ</th><th>أول المدة</th><th>مبيعات</th>
             <th>مرتجعات</th><th>خصم مبيعات</th><th>صافي مبيعات</th>
             <th>خصومات</th><th>نقل رصيد</th><th>تحصيل نقدي</th>
-            <th>تحصيل شيكات</th><th>صافي تحصيلات</th><th>آخر المدة</th>
+            <th>تحصيل شيكات</th><th>صافي تحصيلات</th>${showOther ? "<th>أخرى</th>" : ""}<th>آخر المدة</th>
           </tr></thead>
           <tbody>
-            ${rows || '<tr><td colspan="13">لا توجد حركات في الفترة المحددة.</td></tr>'}
+            ${rows || `<tr><td colspan="${showOther ? 14 : 13}">لا توجد حركات في الفترة المحددة.</td></tr>`}
             <tr class="trial-total-row">
               <td colspan="2">الإجمالي</td>
               <td>${escapeHtml(money(tb.opening))}</td>
@@ -1944,6 +1946,7 @@
               <td>${escapeHtml(money(tb.cashCollection))}</td>
               <td>${escapeHtml(money(tb.chequeCollection))}</td>
               <td>${escapeHtml(money(tb.netCollections))}</td>
+              ${showOther ? `<td>${escapeHtml(money((Number(tb.other) || 0) + (Number(tb.vendors) || 0)))}</td>` : ""}
               <td><strong>${escapeHtml(money(tb.closing))}</strong></td>
             </tr>
           </tbody>
@@ -1965,12 +1968,19 @@
   };
   function openTrialDetails(dateKey, field, label) {
     const codes = TRIAL_FIELD_CODES[field] || [];
+    const known = ["CUSI","SCNV","FRTV","FTXV","CUST","CHEC","DIS-","GL-0","CUTR"];
     const items = (state.customerMovements || []).filter((item) => {
       const parsed = item.date ? new Date(item.date) : null;
       if (!parsed || Number.isNaN(parsed.getTime())) return false;
       const key = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`;
-      return key === dateKey &&
-        codes.includes(String(item.mvoucher || "").trim().toUpperCase());
+      const code = String(item.mvoucher || "").trim().toUpperCase();
+      if (key !== dateKey) return false;
+      if (field === "other") {
+        if (known.includes(code)) return false;
+        if (code === "OB00" && !els.trialFromDate.value) return false;
+        return true;
+      }
+      return codes.includes(code);
     });
     const modal = document.getElementById("trialModal");
     document.getElementById("trialModalTitle").textContent =
