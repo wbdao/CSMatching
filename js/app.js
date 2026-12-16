@@ -189,7 +189,6 @@
     els.worklistMinBalance = document.getElementById("worklistMinBalance");
     els.worklistNoPaymentDays = document.getElementById("worklistNoPaymentDays");
     els.movementSummary = document.getElementById("movementSummary");
-    els.movementList = document.getElementById("movementList");
     els.trialBalance = document.getElementById("trialBalance");
     els.trialFromDate = document.getElementById("trialFromDate");
     els.trialToDate = document.getElementById("trialToDate");
@@ -227,6 +226,12 @@
   function bindEvents() {
     els.loginForm.addEventListener("submit", onLoginSubmit);
     els.logoutBtn.addEventListener("click", logout);
+    document.getElementById("trialModalClose")?.addEventListener("click", () => {
+      document.getElementById("trialModal")?.classList.add("hidden");
+    });
+    document.getElementById("trialModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "trialModal") e.target.classList.add("hidden");
+    });
     els.trialApplyBtn.addEventListener("click", () => {
       // Display only: recompute from movements already loaded in the
       // frontend. Never call the API from this button.
@@ -1897,19 +1902,24 @@
         : date.toLocaleDateString("en-GB");
     };
     const daily = Array.isArray(tb.daily) ? tb.daily : [];
+    const cell = (d, field, label) => {
+      const value = Number(d[field]) || 0;
+      if (!value) return "<td>-</td>";
+      return `<td><button type="button" class="trial-cell-btn" data-trial-date="${escapeAttr(d.date)}" data-trial-field="${field}" data-trial-label="${escapeAttr(label)}">${escapeHtml(money(value))}</button></td>`;
+    };
     const rows = daily.map((d) => `
       <tr>
         <td>${escapeHtml(dayName(d.date))}</td>
         <td>${escapeHtml(dateLabel(d.date))}</td>
         <td>${escapeHtml(money(d.opening))}</td>
-        <td>${escapeHtml(money(d.sales))}</td>
-        <td>${escapeHtml(money(d.returns))}</td>
-        <td>${escapeHtml(money(d.salesDiscount))}</td>
+        ${cell(d, "sales", "مبيعات")}
+        ${cell(d, "returns", "مرتجعات")}
+        ${cell(d, "salesDiscount", "خصم مبيعات")}
         <td>${escapeHtml(money(d.netSales))}</td>
-        <td>${escapeHtml(money(d.discounts))}</td>
-        <td>${escapeHtml(money(d.transfers))}</td>
-        <td>${escapeHtml(money(d.cashCollection))}</td>
-        <td>${escapeHtml(money(d.chequeCollection))}</td>
+        ${cell(d, "discounts", "خصومات")}
+        ${cell(d, "transfers", "نقل رصيد")}
+        ${cell(d, "cashCollection", "تحصيل نقدي")}
+        ${cell(d, "chequeCollection", "تحصيل شيكات")}
         <td>${escapeHtml(money(d.netCollections))}</td>
         <td><strong>${escapeHtml(money(d.closing))}</strong></td>
       </tr>`).join("");
@@ -1941,6 +1951,43 @@
           </tbody>
         </table>
       </div>`;
+    els.trialBalance.querySelectorAll("[data-trial-field]").forEach((btn) => {
+      btn.addEventListener("click", () => openTrialDetails(
+        btn.getAttribute("data-trial-date"),
+        btn.getAttribute("data-trial-field"),
+        btn.getAttribute("data-trial-label")));
+    });
+  }
+
+  const TRIAL_FIELD_CODES = {
+    sales: ["CUSI"], returns: ["SCNV"],
+    salesDiscount: ["FRTV", "FTXV"], discounts: ["DIS-", "GL-0"],
+    transfers: ["CUTR"], cashCollection: ["CUST"],
+    chequeCollection: ["CHEC"],
+  };
+  function openTrialDetails(dateKey, field, label) {
+    const codes = TRIAL_FIELD_CODES[field] || [];
+    const items = (state.customerMovements || []).filter((item) => {
+      const parsed = item.date ? new Date(item.date) : null;
+      if (!parsed || Number.isNaN(parsed.getTime())) return false;
+      const key = `${parsed.getFullYear()}-${String(parsed.getMonth() + 1).padStart(2, "0")}-${String(parsed.getDate()).padStart(2, "0")}`;
+      return key === dateKey &&
+        codes.includes(String(item.mvoucher || "").trim().toUpperCase());
+    });
+    const modal = document.getElementById("trialModal");
+    document.getElementById("trialModalTitle").textContent =
+      `${label} · ${dateKey} (${items.length} حركة)`;
+    document.getElementById("trialModalBody").innerHTML = items.length
+      ? items.map((item) => `
+        <div class="movement-row">
+          <span>${escapeHtml(formatDateTime(item.date))}</span>
+          <strong>${escapeHtml(item.mvoucher || "-")}</strong>
+          <span>${escapeHtml(formatNumber(item.amount))}</span>
+          <span>${escapeHtml(item.voucher || item.invoice || "")}</span>
+          <span>${escapeHtml(item.description && item.description !== "0" ? item.description : "")}</span>
+        </div>`).join("")
+      : '<div class="empty-state">لا توجد حركات مطابقة.</div>';
+    modal.classList.remove("hidden");
   }
 
   function renderCustomerMovements(summary, items) {
@@ -1958,18 +2005,6 @@
     state.customerMovements = items;
     renderTrialBalance(computeTrialBalanceClient(
       items, els.trialFromDate.value, els.trialToDate.value));
-    const typeLabel = (t) => t === "Payment" ? "دفعة"
-      : t === "Sales order" ? "مبيعات"
-      : t === "General journal" ? "قيد عام" : t || "-";
-    els.movementList.innerHTML = items.length ? items.slice(0, 50).map((item) => `
-      <div class="movement-row">
-        <span>${escapeHtml(item.date ? formatDateTime(item.date) : "-")}</span>
-        <strong>${escapeHtml(typeLabel(item.type))}</strong>
-        <span>${escapeHtml(formatNumber(item.amount))}</span>
-        <span>${escapeHtml(item.voucher || item.invoice || "")}</span>
-        <span>${escapeHtml(item.description && item.description !== "0" ? item.description : "")}</span>
-      </div>`).join("")
-      : '<div class="empty-state">لا توجد حركات مسجلة لهذا العميل.</div>';
   }
 
   async function loadCustomerMovements(account) {
@@ -1979,7 +2014,7 @@
 
     let cached = await idbGetMovements(account);
     if (!cached && state.movementsSyncPromise) {
-      els.movementList.innerHTML = '<div class="empty-state">جارٍ تجهيز الحركات من البيانات المحلية...</div>';
+      els.trialBalance.innerHTML = '<div class="empty-state">جارٍ تجهيز الحركات من البيانات المحلية...</div>';
       await state.movementsSyncPromise;
       cached = await idbGetMovements(account);
     }
@@ -1990,7 +2025,7 @@
     }
     // Movements are fetched once on open (movementsIndex). Do not fetch a
     // single customer again just because it was selected.
-    els.movementList.innerHTML =
+    els.trialBalance.innerHTML =
       '<div class="empty-state">لا توجد حركات محفوظة محليًا لهذا العميل. استخدم زر مسح/إعادة مزامنة البيانات المحلية.</div>';
   }
 
