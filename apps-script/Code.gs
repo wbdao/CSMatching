@@ -1808,12 +1808,10 @@ function rebuildMovementSummary_(summarySheet) {
 }
 
 function movementsIndex_(req, user) {
-  const allAccounts = customerIndex_(user).items.map((c) =>
-    normalizeIdentifier_(c.account).toLowerCase()).filter(Boolean).sort();
-  const offset = Math.max(Number(req && req.offset) || 0, 0);
-  const limit = Math.min(Math.max(Number(req && req.limit) || 500, 1), 1000);
-  const chunk = allAccounts.slice(offset, offset + limit);
-  const allowed = new Set(chunk);
+  // One pass over the movements sheet with only the columns the trial
+  // balance and movement list need. No per-chunk rescans.
+  const allowed = new Set(customerIndex_(user).items.map((c) =>
+    normalizeIdentifier_(c.account).toLowerCase()));
   const sheet = getMovementsSheet_();
   const data = readSheetColumnArrays_(sheet, [
     "Account", "Date", "Transaction type", "voucher", "Invoice",
@@ -1825,7 +1823,6 @@ function movementsIndex_(req, user) {
   for (let i = 0; i < data.rowCount; i++) {
     const account = normalizeIdentifier_(col("Account", i));
     if (!allowed.has(account.toLowerCase())) continue;
-    // Compact tuple: date, amount, code, type, voucher, invoice, description, worker
     (byAccount[account] || (byAccount[account] = [])).push([
       dateToIso_(col("Date", i)), toNumberOrString_(col("Amount", i)),
       normalizeString_(col("Mvoucher", i)),
@@ -1837,17 +1834,7 @@ function movementsIndex_(req, user) {
     ]);
   }
   Object.values(byAccount).forEach((items) => items.reverse());
-  const summaries = movementSummaryMap_();
-  const chunkSummaries = {};
-  chunk.forEach((account) => {
-    if (summaries[account]) chunkSummaries[account] = summaries[account];
-  });
-  return {
-    ok: true, byAccount: byAccount, summaries: chunkSummaries,
-    offset: offset, limit: limit, totalAccounts: allAccounts.length,
-    nextOffset: offset + chunk.length < allAccounts.length
-      ? offset + chunk.length : null,
-  };
+  return { ok: true, byAccount: byAccount, summaries: movementSummaryMap_() };
 }
 
 function customerMovements_(req, user) {

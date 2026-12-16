@@ -141,8 +141,8 @@ const api = {
   customerWorklist(filters = {}) {
     return apiPost("customerWorklist", filters);
   },
-  movementsIndex(offset = 0, limit = 500) {
-    return apiPost("movementsIndex", { offset, limit }, 180000);
+  movementsIndex() {
+    return apiPost("movementsIndex", {}, 300000);
   },
   customerMovements(account, limit = 50, fromDate = "", toDate = "") {
     return apiPost("customerMovements", { account, limit, fromDate, toDate });
