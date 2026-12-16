@@ -157,6 +157,9 @@ function handleRequest_(method, e) {
       case "getCustomer":
         result = getCustomer_(req, user);
         break;
+      case "customerIndex":
+        result = customerIndex_(user);
+        break;
       case "saveMatch":
         result = saveMatch_(req, user);
         break;
@@ -959,6 +962,25 @@ function searchCustomers_(req, user) {
   const results = matchedRowNumbers.map((rowNumber) =>
     readCustomerByRowNumber_(layout, rowNumber));
   return { ok: true, items: results, hasMore: hasMore, limit: CONFIG.SEARCH_LIMIT };
+}
+
+function customerIndex_(user) {
+  const allowedGroups = new Set((user.warehouseGroups || []).map(normalizeGroupKey_));
+  const layout = getCustomerSheetLayout_();
+  const fields = Object.keys(CUSTOMER_COLUMNS);
+  const columns = {};
+  fields.forEach((field) => { columns[field] = readCustomerColumn_(layout, field); });
+  const items = [];
+  for (let i = 0; i < layout.lastRow - 1; i++) {
+    const row = {};
+    fields.forEach((field) => {
+      row[field] = columns[field] ? columns[field][i][0] : "";
+    });
+    if (!normalizeIdentifier_(row.account)) continue;
+    if (!allowedGroups.has(normalizeGroupKey_(row.warehouseGroup))) continue;
+    items.push(mapCustomerRow_(row));
+  }
+  return { ok: true, items: items, syncedAt: new Date().toISOString() };
 }
 
 function getCustomer_(req, user) {

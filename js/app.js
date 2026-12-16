@@ -434,6 +434,9 @@
     }
     clearSession();
     clearAppCache();
+    state.customerIndex = null;
+    state.searchItems = [];
+    if ("indexedDB" in window) indexedDB.deleteDatabase("csmatching-db");
     state.session = null;
     state.selectedCustomer = null;
     state.pendingSaveRequestId = "";
@@ -483,8 +486,85 @@
     prefetchAppData();
   }
 
+  // --- IndexedDB customer index (phase 1: local search) ---
+  function openIdb() {
+    return new Promise((resolve, reject) => {
+      const request = indexedDB.open("csmatching-db", 1);
+      request.onupgradeneeded = () => {
+        request.result.createObjectStore("customers", { keyPath: "account" });
+        request.result.createObjectStore("meta");
+      };
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error);
+    });
+  }
+  async function idbReplaceCustomers(items, username) {
+    const db = await openIdb();
+    await new Promise((resolve, reject) => {
+      const tx = db.transaction(["customers", "meta"], "readwrite");
+      const store = tx.objectStore("customers");
+      store.clear();
+      items.forEach((item) => store.put(item));
+      tx.objectStore("meta").put(
+        { username, syncedAt: new Date().toISOString(), count: items.length },
+        "customerIndex");
+      tx.oncomplete = resolve;
+      tx.onerror = () => reject(tx.error);
+    });
+    db.close();
+  }
+  async function idbLoadCustomers(username) {
+    try {
+      const db = await openIdb();
+      const meta = await new Promise((resolve) => {
+        const req = db.transaction("meta").objectStore("meta").get("customerIndex");
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+      if (!meta || meta.username !== username) { db.close(); return null; }
+      const items = await new Promise((resolve) => {
+        const req = db.transaction("customers").objectStore("customers").getAll();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      });
+      db.close();
+      return items.length ? items : null;
+    } catch { return null; }
+  }
+  async function syncCustomerIndex() {
+    const username = state.session?.user?.username || "";
+    if (!username) return;
+    const cached = await idbLoadCustomers(username);
+    if (cached) state.customerIndex = cached;
+    try {
+      const res = await api.customerIndex();
+      const items = Array.isArray(res.items) ? res.items : [];
+      if (items.length) {
+        state.customerIndex = items;
+        await idbReplaceCustomers(items, username);
+      }
+    } catch {
+      // Older server or offline: keep cached index / API search fallback.
+    }
+  }
+  function normalizeLocalSearch(value) {
+    return String(value || "")
+      .replace(/[ً-ٰٟ]/g, "")
+      .replace(/[إأآا]/g, "ا").replace(/ة/g, "ه").replace(/ى/g, "ي")
+      .replace(/[٠-٩]/g, (d) => "٠١٢٣٤٥٦٧٨٩".indexOf(d))
+      .toLowerCase().replace(/\s+/g, " ").trim();
+  }
+  function localSearchCustomers(q) {
+    const needle = normalizeLocalSearch(q);
+    const matches = (state.customerIndex || []).filter((c) =>
+      normalizeLocalSearch([c.account, c.name, c.unifiedName, c.telephone, c.workerName].join(" | "))
+        .includes(needle));
+    return { items: matches.slice(0, 50), hasMore: matches.length > 50 };
+  }
+
   function prefetchAppData() {
     const run = async () => {
+      await syncCustomerIndex();
       await loadDashboardMetrics(false);
       await loadCustomerWorklist(false);
       await loadMatchHistory(false);
@@ -1397,7 +1477,9 @@
     setBusy(els.searchBtn, true, "جارٍ البحث...");
     els.searchResults.innerHTML = '<div class="empty-state">جارٍ البحث...</div>';
     try {
-      const res = await api.searchCustomers(q);
+      const res = state.customerIndex?.length
+        ? localSearchCustomers(q)
+        : await api.searchCustomers(q);
       if (requestSeq !== state.searchRequestSeq) return;
       const items = Array.isArray(res.items) ? res.items : [];
       renderSearchResults(items);
@@ -1424,6 +1506,7 @@
   }
 
   function renderSearchResults(items) {
+    state.searchItems = items;
     if (!items.length) {
       els.searchResults.innerHTML = '<div class="empty-state">لا توجد نتائج.</div>';
       return;
@@ -1464,6 +1547,17 @@
 
   async function loadCustomer(account) {
     if (!ensureSession()) return;
+    const local = (state.searchItems || []).find((c) => c.account === account) ||
+      (state.customerIndex || []).find((c) => c.account === account);
+    if (local) {
+      const previousAccount = String(state.selectedCustomer?.account || "");
+      state.selectedCustomer = local;
+      renderCustomer(local);
+      prefillMatchFormFromCustomer(local, previousAccount !== String(local.account || ""));
+      showMessage(els.searchMessage, "تم تحميل بيانات العميل. يمكنك مراجعة بياناته الآن.", "success");
+      showView("customer");
+      return;
+    }
     const requestSeq = ++state.customerRequestSeq;
     clearMessage(els.saveMessage);
     showMessage(els.searchMessage, "جارٍ تحميل بيانات العميل...", "info");
