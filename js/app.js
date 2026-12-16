@@ -722,10 +722,9 @@
       const now = Date.now();
       let count = 0;
       let offset = 0;
-      // Chunked sync: each request covers 500 accounts, so no single
-      // request hits the timeout or returns an oversized payload.
+      // Single request: the server reads movements once and returns all.
       while (offset !== null) {
-        const res = await api.movementsIndex(offset, 500);
+        const res = await api.movementsIndex();
         const byAccount = res.byAccount || {};
         const summaries = res.summaries || {};
         await new Promise((resolve, reject) => {
