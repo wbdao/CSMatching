@@ -668,14 +668,40 @@
     return { items: matches.slice(0, 50), hasMore: matches.length > 50 };
   }
 
-  async function idbGetMovements(account) {
+  function movementAccountKey(account) {
+    return String(account || "").trim().toLowerCase();
+  }
+  async function idbMovementsMeta(username) {
     try {
       const db = await openIdb();
-      const row = await new Promise((resolve) => {
-        const req = db.transaction("movements").objectStore("movements").get(account);
+      const meta = await new Promise((resolve) => {
+        const req = db.transaction("meta").objectStore("meta").get("movementsIndex");
         req.onsuccess = () => resolve(req.result || null);
         req.onerror = () => resolve(null);
       });
+      db.close();
+      return meta && meta.username === username ? meta : null;
+    } catch { return null; }
+  }
+  async function idbGetMovements(account) {
+    const key = movementAccountKey(account);
+    if (!key) return null;
+    try {
+      const db = await openIdb();
+      let row = await new Promise((resolve) => {
+        const req = db.transaction("movements").objectStore("movements").get(key);
+        req.onsuccess = () => resolve(req.result || null);
+        req.onerror = () => resolve(null);
+      });
+      if (!row) {
+        // Rows written by older versions used the raw account casing.
+        const all = await new Promise((resolve) => {
+          const req = db.transaction("movements").objectStore("movements").getAll();
+          req.onsuccess = () => resolve(req.result || []);
+          req.onerror = () => resolve([]);
+        });
+        row = all.find((r) => movementAccountKey(r.account) === key) || null;
+      }
       db.close();
       // Freshness is governed by the one-time movements sync timestamp, so
       // stored rows stay usable offline instead of expiring per row.
@@ -683,33 +709,46 @@
     } catch { return null; }
   }
   async function syncMovementsIndex(force = false) {
+    const username = state.session?.user?.username || "";
+    if (!username) return;
     const syncedAt = Number(localStorage.getItem(syncTimestampKey("movementsSyncedAt")) || 0);
-    if (!force && Date.now() - syncedAt < 6 * 3600000) { renderSyncStatus(); return; }
+    const meta = await idbMovementsMeta(username);
+    if (!force && meta && Date.now() - syncedAt < 6 * 3600000) {
+      renderSyncStatus();
+      return;
+    }
     try {
       const res = await api.movementsIndex();
       const byAccount = res.byAccount || {};
       const summaries = res.summaries || {};
       const db = await openIdb();
-      await new Promise((resolve) => {
-        const tx = db.transaction("movements", "readwrite");
+      const now = Date.now();
+      let count = 0;
+      await new Promise((resolve, reject) => {
+        const tx = db.transaction(["movements", "meta"], "readwrite");
         const store = tx.objectStore("movements");
         Object.entries(byAccount).forEach(([account, tuples]) => {
-          const items = tuples.map((t) => Array.isArray(t) ? {
+          const key = movementAccountKey(account);
+          if (!key) return;
+          const items = Array.isArray(tuples) ? tuples.map((t) => Array.isArray(t) ? {
             date: t[0], amount: t[1], mvoucher: t[2], type: t[3],
             voucher: t[4], invoice: t[5], description: t[6], workerName: t[7],
-          } : t);
+          } : t) : [];
           store.put({
-            account, items, cachedAt: Date.now(),
-            summary: summaries[account.toLowerCase()] || {},
+            account: key, items, cachedAt: now,
+            summary: summaries[key] || {},
           });
+          count += 1;
         });
+        tx.objectStore("meta").put(
+          { username, syncedAt: now, count }, "movementsIndex");
         tx.oncomplete = resolve;
-        tx.onerror = resolve;
+        tx.onerror = () => reject(tx.error);
       });
       db.close();
-      localStorage.setItem(syncTimestampKey("movementsSyncedAt"), String(Date.now()));
+      localStorage.setItem(syncTimestampKey("movementsSyncedAt"), String(now));
     } catch {
-      // Older server/offline: per-customer fetch remains as fallback.
+      // Older server/offline: keep whatever is already cached locally.
     } finally {
       renderSyncStatus();
     }
