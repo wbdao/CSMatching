@@ -70,7 +70,7 @@ async function fetchWithTimeout(url, options = {}) {
   activeApiRequests += 1;
   updateGlobalLoader();
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), APP_CONFIG.REQUEST_TIMEOUT_MS);
+  const timeoutId = setTimeout(() => controller.abort(), options.timeoutMs || APP_CONFIG.REQUEST_TIMEOUT_MS);
   try {
     const { timeoutMs: _ignored, ...fetchOptions } = options;
     return await fetch(url, { ...fetchOptions, signal: controller.signal });
