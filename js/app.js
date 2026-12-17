@@ -276,6 +276,9 @@
       renderMahdarResults();
     });
     document.getElementById("mahdarSearchInput")?.addEventListener("input", renderMahdarResults);
+    document.getElementById("mahdarBulkSegment")?.addEventListener("change", populateMahdarBulkFilters);
+    document.getElementById("mahdarBulkChain")?.addEventListener("change", updateMahdarBulkCount);
+    document.getElementById("printBulkMahdarBtn")?.addEventListener("click", printBulkMahdar);
     bindInlineCustomerSearch("matchSearchForm", "matchSearchInput", "matchSearchResults", "match", "اختيار لهذه المطابقة");
     bindInlineCustomerSearch("customerSearchForm", "customerSearchInput", "customerSearchResults", "customer", "عرض بيانات العميل");
     const mahdarYearInput = document.getElementById("mahdarYear");
@@ -916,7 +919,7 @@
     if (nextView === "audit") loadAuditLog(false);
     if (nextView === "overview" && state.session?.token) loadDashboardMetrics(false);
     if (nextView === "search") els.searchInput.focus();
-    if (nextView === "mahdar") document.getElementById("mahdarSearchInput")?.focus();
+    if (nextView === "mahdar") { populateMahdarBulkFilters(); document.getElementById("mahdarSearchInput")?.focus(); }
     if (nextView === "match") updateMatchCustomerBanner();
   }
 
@@ -2189,13 +2192,13 @@
 
   // محضر مطابقة أرصدة العملاء: نموذج قابل للطباعة بنفس شكل الورقة،
   // مملوء بالبيانات الأساسية المتاحة وباقي الخانات فارغة للكتابة اليدوية.
-  async function printMatchReport(customerOverride, blank) {
+  async function buildMahdarSheet(customerOverride, blank, forceBasic) {
     const c = blank ? {} : (customerOverride || state.selectedCustomer);
     if (!blank && (!c || !c.account)) {
       alert("اختر عميلًا أولًا لطباعة محضر المطابقة.");
-      return;
+      return null;
     }
-    const useForm = !blank && (!customerOverride || String(customerOverride.account || "").toLowerCase() === String(state.selectedCustomer?.account || "").toLowerCase());
+    const useForm = !blank && !forceBasic && (!customerOverride || String(customerOverride.account || "").toLowerCase() === String(state.selectedCustomer?.account || "").toLowerCase());
     const val = (el) => (useForm && el && el.value ? String(el.value).trim() : "");
     const num = (v) => {
       const n = parseNum(v);
@@ -2254,38 +2257,7 @@
     const performer = state.session?.user?.displayName || state.session?.user?.username || "";
     const check = (on) => on ? "☑" : "☐";
 
-    const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<title>محضر مطابقة أرصدة العملاء ${formYear}م ${c.account ? " — " + esc(c.account) : ""}</title>
-<style>
-  @page { size: A4; margin: 10mm; }
-  * { box-sizing: border-box; }
-  body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #16283c; margin: 0; font-size: 12px; }
-  .sheet { page-break-inside: avoid; }
-  .head { display: flex; justify-content: space-between; align-items: flex-start; }
-  h1 { font-size: 20px; margin: 0 0 6px; }
-  .dept { border: 1.5px solid #16283c; padding: 4px 14px; font-weight: 700; }
-  .intro { border: 1.5px solid #16283c; border-inline-start: 6px solid #16283c; padding: 8px 12px; line-height: 1.9; margin-bottom: 8px; }
-  .fill { border-bottom: 1px dotted #555; padding: 0 6px; font-weight: 700; }
-  .section { background: #dfe8f2; border: 1.5px solid #16283c; border-inline-start: 6px solid #16283c;
-             padding: 4px 12px; font-weight: 800; margin: 8px 0 0; }
-  table { width: 100%; border-collapse: collapse; }
-  td, th { border: 1px solid #7d93ad; padding: 4px 8px; }
-  th { background: #eef3f9; }
-  .label { background: #eef3f9; font-weight: 700; white-space: nowrap; }
-  .num { text-align: center; direction: ltr; font-weight: 700; }
-  .tall td { height: 36px; vertical-align: top; }
-  .ruled td { height: 58px; vertical-align: top; }
-  .ruled .lines { height: 100%;
-    background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 17px, #a9bccd 17px, #a9bccd 18px);
-    background-position: 0 4px; }
-  .sign td { height: 60px; vertical-align: bottom; }
-  .foot { display: flex; justify-content: space-between; color: #5a718c; font-size: 11px; margin-top: 14px; }
-  @media print { .no-print { display: none; } }
-  .no-print { text-align: center; margin: 14px; }
-  .no-print button { font-size: 16px; padding: 10px 34px; cursor: pointer; }
-</style></head><body>
-<div class="no-print"><button onclick="window.print()">طباعة المحضر</button></div>
-<div class="sheet"><div class="head"><h1>مطابقة أرصدة العملاء ${formYear}م</h1><div class="dept">قسم الحسابات / مراجعة الحسابات</div></div>
+    const sheet = `<div class="sheet"><div class="head"><h1>مطابقة أرصدة العملاء ${formYear}م</h1><div class="dept">قسم الحسابات / مراجعة الحسابات</div></div>
 <div class="intro">
   إنه في يوم <span class="fill">${esc(dayName)}</span> الموافق <span class="fill">${esc(dateText)}</span>
   تمت الزيارة الميدانية للسيد العميل <span class="fill">${esc(c.name || "")}</span> / كود العميل <span class="fill">${esc(c.account)}</span><br>
@@ -2350,26 +2322,145 @@
   </tr>
 </table>
 <div class="foot"><span>نموذج مطابقة أرصدة العملاء ${formYear}م — قسم الحسابات</span><span>صفحة 1 من 1</span></div></div>
+`;
+    return { sheet, formYear, account: c.account || "" };
+  }
+
+  function mahdarPrintDocument(sheets, formYear, titleSuffix) {
+    return `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>محضر مطابقة أرصدة العملاء ${formYear}م${titleSuffix || ""}</title>
+<style>
+  @page { size: A4; margin: 10mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #16283c; margin: 0; font-size: 12px; }
+  .sheet { page-break-inside: avoid; page-break-after: always; }
+  .sheet:last-of-type { page-break-after: auto; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
+  .dept { border: 1.5px solid #16283c; padding: 4px 14px; font-weight: 700; }
+  .intro { border: 1.5px solid #16283c; border-inline-start: 6px solid #16283c; padding: 8px 12px; line-height: 1.9; margin-bottom: 8px; }
+  .fill { border-bottom: 1px dotted #555; padding: 0 6px; font-weight: 700; }
+  .section { background: #dfe8f2; border: 1.5px solid #16283c; border-inline-start: 6px solid #16283c;
+             padding: 4px 12px; font-weight: 800; margin: 8px 0 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { border: 1px solid #7d93ad; padding: 4px 8px; }
+  th { background: #eef3f9; }
+  .label { background: #eef3f9; font-weight: 700; white-space: nowrap; }
+  .num { text-align: center; direction: ltr; font-weight: 700; }
+  .tall td { height: 36px; vertical-align: top; }
+  .ruled td { height: 58px; vertical-align: top; }
+  .ruled .lines { height: 100%;
+    background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 17px, #a9bccd 17px, #a9bccd 18px);
+    background-position: 0 4px; }
+  .sign td { height: 60px; vertical-align: bottom; }
+  .foot { display: flex; justify-content: space-between; color: #5a718c; font-size: 11px; margin-top: 14px; }
+  @media print { .no-print { display: none; } }
+  .no-print { text-align: center; margin: 14px; }
+  .no-print button { font-size: 16px; padding: 10px 34px; cursor: pointer; }
+</style></head><body>
+<div class="no-print"><button onclick="window.print()">طباعة المحاضر (${sheets.length})</button></div>
+${sheets.join("\n")}
 <script>
 window.addEventListener("load", () => {
   // المحضر ورقة واحدة مع كل محاسب: تصغير تلقائي لو المحتوى زاد عن صفحة A4.
-  const sheet = document.querySelector(".sheet");
-  const maxH = 1030;
-  if (sheet && sheet.scrollHeight > maxH) {
-    document.body.style.zoom = String(maxH / sheet.scrollHeight);
+  const all = document.querySelectorAll(".sheet");
+  if (all.length === 1 && all[0].scrollHeight > 1030) {
+    document.body.style.zoom = String(1030 / all[0].scrollHeight);
   }
   setTimeout(() => window.print(), 350);
 });
 <\/script>
 </body></html>`;
+  }
 
+  async function printMatchReport(customerOverride, blank) {
+    const built = await buildMahdarSheet(customerOverride, blank);
+    if (!built) return;
     const win = window.open("", "_blank");
     if (!win) {
       alert("المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة لهذا الموقع وحاول تاني.");
       return;
     }
     win.document.open();
-    win.document.write(html);
+    win.document.write(mahdarPrintDocument([built.sheet], built.formYear,
+      built.account ? " — " + built.account : ""));
+    win.document.close();
+  }
+
+  // طباعة محاضر جماعية لمنطقة واحدة قبل النزول الميداني:
+  // اختيار المحافظة (Segment) والمركز (Company chain) من البيانات المحلية،
+  // وكل عميل يطبع في ورقة واحدة مستقلة من غير أي طلب للخادم.
+  function mahdarBulkCustomers() {
+    const segment = document.getElementById("mahdarBulkSegment")?.value || "";
+    const chain = document.getElementById("mahdarBulkChain")?.value || "";
+    if (!segment) return [];
+    return (state.customerIndex || [])
+      .filter((c) => String(c.segment || "") === segment
+        && (!chain || String(c.companyChain || "") === chain))
+      .sort((a, b) => String(a.companyChain || "").localeCompare(String(b.companyChain || ""), "ar")
+        || String(a.name || "").localeCompare(String(b.name || ""), "ar"));
+  }
+
+  function populateMahdarBulkFilters() {
+    const segSel = document.getElementById("mahdarBulkSegment");
+    const chainSel = document.getElementById("mahdarBulkChain");
+    if (!segSel || !chainSel) return;
+    const customers = state.customerIndex || [];
+    const currentSegment = segSel.value;
+    const segments = [...new Set(customers.map((c) => String(c.segment || "")).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "ar"));
+    segSel.innerHTML = '<option value="">اختر المحافظة</option>'
+      + segments.map((v) => `<option value="${escapeAttr(v)}">${escapeHtml(v)}</option>`).join("");
+    if (segments.includes(currentSegment)) segSel.value = currentSegment;
+    const currentChain = chainSel.value;
+    const chains = [...new Set(customers
+      .filter((c) => !segSel.value || String(c.segment || "") === segSel.value)
+      .map((c) => String(c.companyChain || "")).filter(Boolean))]
+      .sort((a, b) => a.localeCompare(b, "ar"));
+    chainSel.innerHTML = '<option value="">كل مراكز المحافظة</option>'
+      + chains.map((v) => `<option value="${escapeAttr(v)}">${escapeHtml(v)}</option>`).join("");
+    if (chains.includes(currentChain)) chainSel.value = currentChain;
+    updateMahdarBulkCount();
+  }
+
+  function updateMahdarBulkCount() {
+    const countEl = document.getElementById("mahdarBulkCount");
+    const btn = document.getElementById("printBulkMahdarBtn");
+    if (!countEl || !btn) return;
+    if (!state.customerIndex?.length) {
+      countEl.textContent = "بيانات العملاء لسه بتتزامن، استنى ثواني.";
+      btn.disabled = true;
+      return;
+    }
+    const count = mahdarBulkCustomers().length;
+    countEl.textContent = count
+      ? `${count} عميل في الاختيار الحالي، كل عميل في ورقة واحدة.`
+      : "اختر المحافظة عشان يظهر عدد العملاء.";
+    btn.disabled = !count;
+  }
+
+  async function printBulkMahdar() {
+    const customers = mahdarBulkCustomers();
+    if (!customers.length) return;
+    if (customers.length > 60
+      && !confirm(`هتطبع ${customers.length} محضر، كل عميل في ورقة. متأكد؟`)) return;
+    const win = window.open("", "_blank");
+    if (!win) {
+      alert("المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة لهذا الموقع وحاول تاني.");
+      return;
+    }
+    win.document.open();
+    win.document.write("<p style=\"font-family:Tahoma,sans-serif;text-align:center;margin-top:40px\">جارٍ تجهيز المحاضر...</p>");
+    win.document.close();
+    const sheets = [];
+    let formYear = "";
+    for (const customer of customers) {
+      const built = await buildMahdarSheet(customer, false, true);
+      if (built) { sheets.push(built.sheet); formYear = built.formYear; }
+    }
+    if (!sheets.length) { win.close(); return; }
+    win.document.open();
+    win.document.write(mahdarPrintDocument(sheets, formYear, ` — ${sheets.length} محضر`));
     win.document.close();
   }
 
