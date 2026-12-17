@@ -107,6 +107,7 @@ const MATCH_LOG_HEADERS = [
   "visit_latitude",
   "visit_longitude",
   "visit_location_accuracy_m",
+  "report_photo_url",
 ];
 
 function doGet(e) {
@@ -1080,6 +1081,34 @@ function isCustomerAllowed_(customer, allowedGroupsSet) {
  * Save Match
  * ========================= */
 
+
+// صورة المحضر الموقّع: تُحفظ في مجلد Drive خاص (يُنشأ تلقائيًا أول مرة،
+// أو مجلد محدد في Script Property باسم REPORT_PHOTOS_FOLDER_ID).
+// الصورة تبقى خاصة بحساب مالك السكربت؛ شارك المجلد يدويًا لمن يحتاج الاطلاع.
+function saveReportPhoto_(dataUrl, accountCode, matchId) {
+  const match = String(dataUrl || "").match(/^data:(image\/(?:jpeg|png|webp));base64,([A-Za-z0-9+/=]+)$/);
+  if (!match) throw httpError_("صورة المحضر غير صالحة.", 400);
+  if (match[2].length > 3500000) {
+    throw httpError_("صورة المحضر كبيرة جدًا. صوّرها من جديد أو قلّل حجمها.", 400);
+  }
+  const mime = match[1];
+  const ext = mime === "image/png" ? "png" : mime === "image/webp" ? "webp" : "jpg";
+  const folderId = getScriptProperty_("REPORT_PHOTOS_FOLDER_ID");
+  let folder;
+  if (folderId) {
+    folder = DriveApp.getFolderById(folderId);
+  } else {
+    const name = "CSMatching - محاضر المطابقة";
+    const existing = DriveApp.getFoldersByName(name);
+    folder = existing.hasNext() ? existing.next() : DriveApp.createFolder(name);
+  }
+  const blob = Utilities.newBlob(
+    Utilities.base64Decode(match[2]), mime,
+    `${accountCode}_${matchId}.${ext}`);
+  const file = folder.createFile(blob);
+  return file.getUrl();
+}
+
 function saveMatch_(req, user) {
   const match = req.match || {};
   const account = normalizeString_(match.account || (match.customerSnapshot && match.customerSnapshot.account));
@@ -1175,6 +1204,7 @@ function saveMatch_(req, user) {
     visit_latitude: visitLatitude,
     visit_longitude: visitLongitude,
     visit_location_accuracy_m: visitLocationAccuracy,
+    report_photo_url: "",
   };
 
   const lock = LockService.getScriptLock();
@@ -1197,6 +1227,10 @@ function saveMatch_(req, user) {
       }
     }
 
+    if (match.reportPhoto) {
+      rowObject.report_photo_url = saveReportPhoto_(
+        match.reportPhoto, rowObject.account_code, rowObject.match_id);
+    }
     appendObjectRow_(matchLogSheet, MATCH_LOG_HEADERS, rowObject);
     if (systemBalanceEdited) {
       appendAuditLog_(user, "system_balance_edited", "customer", account, {
@@ -1216,6 +1250,7 @@ function saveMatch_(req, user) {
     matchId: rowObject.match_id,
     matchStatus: matchStatus,
     differenceAmount: differenceAmount,
+    reportPhotoUrl: rowObject.report_photo_url,
     message: "تم حفظ المطابقة بنجاح.",
   };
 }
@@ -1230,7 +1265,7 @@ const MATCH_HISTORY_COLUMNS = [
   "performed_by_name", "warehouse_group_snapshot", "account_code",
   "account_name_snapshot", "telephone_snapshot", "system_debt_balance",
   "customer_books_balance", "difference_amount", "match_status",
-  "system_balance_edited", "system_balance_edit_reason", "match_notes",
+  "system_balance_edited", "system_balance_edit_reason", "match_notes", "report_photo_url",
 ];
 
 function readSheetColumns_(sheet, wantedHeaders) {
@@ -1303,6 +1338,7 @@ function publicMatchRecord_(row) {
     systemBalanceEdited: parseBooleanLike_(row.system_balance_edited, false),
     systemBalanceEditReason: normalizeString_(row.system_balance_edit_reason),
     matchNotes: normalizeString_(row.match_notes),
+    reportPhotoUrl: normalizeString_(row.report_photo_url),
   };
 }
 

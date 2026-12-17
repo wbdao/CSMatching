@@ -29,6 +29,7 @@
     auditLimit: 50,
     auditRequestSeq: 0,
     deferredInstallPrompt: null,
+    reportPhotoDataUrl: "",
   };
 
   const els = {};
@@ -259,6 +260,8 @@
       saveMatchDraft();
     });
     els.captureLocationBtn.addEventListener("click", captureVisitLocation);
+    document.getElementById("m_reportPhoto")?.addEventListener("change", onReportPhotoSelected);
+    document.getElementById("removeReportPhotoBtn")?.addEventListener("click", () => setReportPhoto(""));
     document.getElementById("printMahdarBtn")?.addEventListener("click", printMatchReport);
     document.getElementById("printMahdarBtn2")?.addEventListener("click", printMatchReport);
     document.getElementById("printBlankMahdarBtn")?.addEventListener("click", () => printMatchReport(null, true));
@@ -1668,6 +1671,7 @@
             </div>
             ${item.systemBalanceEdited ? `<p class="history-notes"><strong>تم تعديل مديونية النظام:</strong> ${escapeHtml(item.systemBalanceEditReason || "-")}</p>` : ""}
             ${item.matchNotes ? `<p class="history-notes"><strong>ملاحظات المطابقة:</strong> ${escapeHtml(item.matchNotes)}</p>` : ""}
+            ${item.reportPhotoUrl ? `<p class="history-notes"><a href="${escapeAttr(item.reportPhotoUrl)}" target="_blank" rel="noopener">عرض صورة المحضر الموقّع</a></p>` : ""}
           </article>
         `;
       }).join("");
@@ -2027,6 +2031,56 @@
 
 
 
+
+  function setReportPhoto(dataUrl) {
+    state.reportPhotoDataUrl = dataUrl || "";
+    const preview = document.getElementById("reportPhotoPreview");
+    const status = document.getElementById("reportPhotoStatus");
+    const removeBtn = document.getElementById("removeReportPhotoBtn");
+    const input = document.getElementById("m_reportPhoto");
+    if (preview) {
+      preview.src = state.reportPhotoDataUrl;
+      preview.classList.toggle("hidden", !state.reportPhotoDataUrl);
+    }
+    if (status) status.textContent = state.reportPhotoDataUrl
+      ? "تم إرفاق صورة المحضر، ستُرفع مع الحفظ."
+      : "لم يتم إرفاق صورة.";
+    if (removeBtn) removeBtn.classList.toggle("hidden", !state.reportPhotoDataUrl);
+    if (!state.reportPhotoDataUrl && input) input.value = "";
+  }
+
+  async function onReportPhotoSelected(e) {
+    const file = e.target.files && e.target.files[0];
+    if (!file) return;
+    try {
+      const dataUrl = await compressReportPhoto(file);
+      setReportPhoto(dataUrl);
+    } catch {
+      alert("تعذر قراءة الصورة. جرّب صورة أخرى.");
+      setReportPhoto("");
+    }
+  }
+
+  // Compress on-device so the upload stays small on field connections.
+  function compressReportPhoto(file) {
+    return new Promise((resolve, reject) => {
+      const url = URL.createObjectURL(file);
+      const img = new Image();
+      img.onload = () => {
+        URL.revokeObjectURL(url);
+        const maxSide = 1600;
+        const scale = Math.min(1, maxSide / Math.max(img.width, img.height));
+        const canvas = document.createElement("canvas");
+        canvas.width = Math.round(img.width * scale);
+        canvas.height = Math.round(img.height * scale);
+        canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+        resolve(canvas.toDataURL("image/jpeg", 0.82));
+      };
+      img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("bad image")); };
+      img.src = url;
+    });
+  }
+
   function renderMahdarResults() {
     const input = document.getElementById("mahdarSearchInput");
     const box = document.getElementById("mahdarResults");
@@ -2362,6 +2416,7 @@ window.addEventListener("load", () => {
     if (els.locationStatus) {
       els.locationStatus.textContent = "لم يتم تسجيل موقع الزيارة.";
     }
+    setReportPhoto("");
   }
 
   function resetMatchForm(clearCustomer = false) {
@@ -2561,6 +2616,7 @@ window.addEventListener("load", () => {
       customerNotes: els.m_customerNotes.value.trim(),
       customerIssues: els.m_customerIssues.value.trim(),
       matchNotes: els.m_matchNotes.value.trim(),
+      reportPhoto: state.reportPhotoDataUrl || "",
       visitLatitude: toNullableNumber(els.m_visitLatitude.value),
       visitLongitude: toNullableNumber(els.m_visitLongitude.value),
       visitLocationAccuracy: toNullableNumber(els.m_visitLocationAccuracy.value),
