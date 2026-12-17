@@ -260,6 +260,12 @@
       saveMatchDraft();
     });
     els.captureLocationBtn.addEventListener("click", captureVisitLocation);
+    document.getElementById("toggleExtraFieldsBtn")?.addEventListener("click", (e) => {
+      const collapsed = els.matchForm.classList.toggle("extra-collapsed");
+      e.currentTarget.setAttribute("aria-expanded", String(!collapsed));
+      const hint = e.currentTarget.querySelector(".toggle-hint");
+      if (hint) hint.textContent = collapsed ? "▸ إظهار" : "▾ طيّ";
+    });
     document.getElementById("m_reportPhoto")?.addEventListener("change", onReportPhotoSelected);
     document.getElementById("removeReportPhotoBtn")?.addEventListener("click", () => setReportPhoto(""));
     document.getElementById("printMahdarBtn")?.addEventListener("click", printMatchReport);
@@ -1518,7 +1524,7 @@
               </div>
             </div>
             <div class="user-actions">
-              <span class="priority-badge">أولوية ${escapeHtml(formatNumber(item.priority ?? 0))}</span>
+              <span class="priority-badge ${(item.priority ?? 0) >= 80 ? "p-high" : (item.priority ?? 0) >= 50 ? "p-mid" : "p-low"}">أولوية ${escapeHtml(formatNumber(item.priority ?? 0))}</span>
               <button type="button" class="btn btn-primary btn-small" data-worklist-account="${escapeAttr(item.account || "")}">اختيار العميل</button>
             </div>
           </div>
