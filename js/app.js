@@ -267,6 +267,16 @@
       renderMahdarResults();
     });
     document.getElementById("mahdarSearchInput")?.addEventListener("input", renderMahdarResults);
+    const mahdarYearInput = document.getElementById("mahdarYear");
+    if (mahdarYearInput) {
+      const now = new Date();
+      mahdarYearInput.value = localStorage.getItem("csmatching.mahdarYear")
+        || String(now.getFullYear() + (now.getMonth() === 11 ? 1 : 0));
+      mahdarYearInput.addEventListener("change", () => {
+        const y = parseInt(mahdarYearInput.value, 10);
+        if (y >= 2020 && y <= 2100) localStorage.setItem("csmatching.mahdarYear", String(y));
+      });
+    }
     els.installAppBtn.addEventListener("click", installApp);
     els.clearLocalDataBtn?.addEventListener("click", onClearLocalDataClick);
     window.addEventListener("online", updateConnectionStatus);
@@ -2066,8 +2076,12 @@
       ? new Date(els.m_matchDate.value) : now;
     const dayName = matchDate.toLocaleDateString("ar-EG", { weekday: "long" });
     const dateText = matchDate.toLocaleDateString("en-GB");
-    // نموذج السنة الجديدة يبدأ تجهيزه في ديسمبر.
-    const formYear = matchDate.getFullYear() + (matchDate.getMonth() === 11 ? 1 : 0);
+    // سنة المحضر قابلة للتعديل من شاشة المحضر وتُحفظ على الجهاز،
+    // والافتراضي سنة النموذج القادمة عند التجهيز في ديسمبر.
+    const savedYear = parseInt(localStorage.getItem("csmatching.mahdarYear") || "", 10);
+    const formYear = savedYear >= 2020 && savedYear <= 2100
+      ? savedYear
+      : matchDate.getFullYear() + (matchDate.getMonth() === 11 ? 1 : 0);
 
     const systemBalance = parseNum(val(els.m_systemBalance)) ?? parseNum(c.balance);
     const booksBalance = parseNum(val(els.m_customerBooksBalance));
