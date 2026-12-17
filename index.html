@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261217-17" />
+  <link rel="stylesheet" href="css/styles.css?v=20261217-18" />
 </head>
 <body>
   <div class="app-shell">
@@ -191,11 +191,11 @@
                 <article><span>إجمالي المطابقات</span><strong id="metricTotal">-</strong></article>
                 <article><span>مطابقات اليوم</span><strong id="metricToday">-</strong></article>
                 <article><span>مطابقات الشهر</span><strong id="metricMonth">-</strong></article>
-                <article><span>نسبة المطابق</span><strong id="metricMatchRate">-</strong></article>
-                <article><span>غير مطابق</span><strong id="metricUnmatched">-</strong></article>
-                <article><span>متوسط الفرق المطلق</span><strong id="metricAvgDiff">-</strong></article>
+                <article class="metric-good"><span>نسبة المطابق</span><strong id="metricMatchRate">-</strong></article>
+                <article class="metric-bad"><span>غير مطابق</span><strong id="metricUnmatched">-</strong></article>
+                <article class="metric-warn"><span>متوسط الفرق المطلق</span><strong id="metricAvgDiff">-</strong></article>
                 <article><span>عملاء تمت مطابقتهم</span><strong id="metricUniqueCustomers">-</strong></article>
-                <article><span>تعديلات مديونية النظام</span><strong id="metricEdited">-</strong></article>
+                <article class="metric-warn"><span>تعديلات مديونية النظام</span><strong id="metricEdited">-</strong></article>
               </div>
               <div class="charts-grid">
                 <article class="chart-card">
@@ -356,39 +356,39 @@
                 </label>
               </div>
 
-              <div class="subsection-title full-width">بيانات إضافية من الورقة</div>
+              <button type="button" id="toggleExtraFieldsBtn" class="subsection-title full-width subsection-toggle" aria-expanded="true">بيانات إضافية من الورقة <span class="toggle-hint">▾ طيّ</span></button>
 
-              <label class="field">
+              <label class="field extra-field">
                 <span>وصف الضمان</span>
                 <input id="m_guaranteeDescription" type="text" placeholder="وصف الضمان" />
               </label>
 
-              <label class="field">
+              <label class="field extra-field">
                 <span>قيمة آخر فاتورة</span>
                 <input id="m_lastInvoiceValue" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
               </label>
 
-              <label class="field">
+              <label class="field extra-field">
                 <span>تاريخ آخر فاتورة</span>
                 <input id="m_lastInvoiceDate" type="date" />
               </label>
 
-              <label class="field">
+              <label class="field extra-field">
                 <span>أرقام واتس المعرض للمتابعة</span>
                 <input id="m_whatsappNumbers" type="text" placeholder="مثال: 0100..., 0111..." />
               </label>
 
-              <label class="field">
+              <label class="field extra-field">
                 <span>قيمة مسحوبات العميل</span>
                 <input id="m_withdrawalsValue" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
               </label>
 
-              <label class="field">
+              <label class="field extra-field">
                 <span>قيمة متحصلات العميل</span>
                 <input id="m_collectionsValue" type="text" inputmode="decimal" autocomplete="off" placeholder="0.00" />
               </label>
 
-              <label class="field">
+              <label class="field extra-field">
                 <span>هل يستلم إذن قبض من المندوب؟</span>
                 <select id="m_receivedReceiptFromRep">
                   <option value="">غير محدد</option>
@@ -397,7 +397,7 @@
                 </select>
               </label>
 
-              <label class="field">
+              <label class="field extra-field">
                 <span>هل يستلم فاتورة سيستم من المندوب؟</span>
                 <select id="m_receivedSystemInvoiceFromRep">
                   <option value="">غير محدد</option>
@@ -406,12 +406,12 @@
                 </select>
               </label>
 
-              <label class="field full-width">
+              <label class="field full-width extra-field">
                 <span>ملاحظات العميل</span>
                 <textarea id="m_customerNotes" rows="3" placeholder="ملاحظات العميل"></textarea>
               </label>
 
-              <label class="field full-width">
+              <label class="field full-width extra-field">
                 <span>مشاكل خاصة بالعميل</span>
                 <textarea id="m_customerIssues" rows="3" placeholder="مشاكل خاصة بالعميل"></textarea>
               </label>
@@ -806,8 +806,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261217-17"></script>
-  <script src="js/app.js?v=20261217-17"></script>
+  <script src="js/api.js?v=20261217-18"></script>
+  <script src="js/app.js?v=20261217-18"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>

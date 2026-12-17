@@ -1230,3 +1230,19 @@ body { font-variant-numeric: tabular-nums; }
 }
 .match-status-badge.ok { background: var(--success-soft); color: var(--success); border: 1px solid #bfe3cd; }
 .match-status-badge.bad { background: var(--danger-soft); color: var(--danger); border: 1px solid #f1caca; }
+
+/* --- حزمة تحسين التصميم الثانية --- */
+body:not(.is-authenticated) .sidebar { display: none; }
+body:not(.is-authenticated) .app-shell { grid-template-columns: minmax(0, 1fr); }
+.metrics-grid article.metric-good { background: linear-gradient(145deg, #f2fbf5, var(--success-soft)); border-color: #bfe3cd; }
+.metrics-grid article.metric-good strong { color: var(--success); }
+.metrics-grid article.metric-bad { background: linear-gradient(145deg, #fff7f6, var(--danger-soft)); border-color: #f1caca; }
+.metrics-grid article.metric-bad strong { color: var(--danger); }
+.metrics-grid article.metric-warn { background: linear-gradient(145deg, #fffdf4, var(--warn-soft)); border-color: #eed98f; }
+.metrics-grid article.metric-warn strong { color: var(--warn); }
+.priority-badge.p-high { color: #fff; background: var(--danger); border-color: var(--danger); }
+.priority-badge.p-mid { color: #7c2d12; background: #ffedd5; border-color: #fed7aa; }
+.priority-badge.p-low { color: #175e57; background: var(--primary-soft); border-color: #cfe8e3; }
+.subsection-toggle { cursor: pointer; text-align: right; font: inherit; width: 100%; }
+.subsection-toggle .toggle-hint { color: var(--muted); font-size: 0.85rem; font-weight: 600; }
+form.extra-collapsed .extra-field { display: none; }
