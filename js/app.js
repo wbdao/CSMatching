@@ -2220,6 +2220,25 @@
     return [...home, ...electric];
   }
 
+
+  // الحسابات ذات الفروع لها حساب مركزي ينتهي اسمه بـ«مركزي/مركزى» وهو
+  // الذي يحمل الرصيد، والفروع أرصدتها صفرية غالبًا. «المخزن المركزي»
+  // ليس حسابًا مركزيًا للمطابقة.
+  function isCentralAccount(c) {
+    const name = String(c?.name || "").replace(/ى/g, "ي");
+    return name.includes("مركزي") && !name.includes("مخزن");
+  }
+
+  function mahdarCentralAccount(c) {
+    if (!c || !c.account || !Array.isArray(state.customerIndex)) return null;
+    const unified = String(c.unifiedName || "").trim();
+    if (!unified) return null;
+    const group = state.customerIndex.filter(
+      (x) => String(x.unifiedName || "").trim() === unified);
+    if (group.length < 3) return null;
+    return group.find(isCentralAccount) || null;
+  }
+
   async function buildMahdarSheet(customerOverride, blank, forceBasic) {
     const c = blank ? {} : (customerOverride || state.selectedCustomer);
     if (!blank && (!c || !c.account)) {
@@ -2245,12 +2264,15 @@
       ? savedYear
       : matchDate.getFullYear() + (matchDate.getMonth() === 11 ? 1 : 0);
 
+    // فرع سلسلة له حساب مركزي: المحضر يطلع باسم الحساب المركزي صاحب الرصيد.
+    const central = blank ? null : mahdarCentralAccount(c);
+    const effective = central || c;
     // دمج حسابي المنزلي والكهرباء لنفس العميل بالاسم الموحد في محضر واحد.
-    const accounts = blank ? [] : mahdarSiblingAccounts(c);
+    const accounts = blank ? [] : (central ? [central] : mahdarSiblingAccounts(c));
     const merged = accounts.length > 1;
     const homeAccount = accounts.find((x) => mahdarAccountType(x) === "home");
     const electricAccount = accounts.find((x) => mahdarAccountType(x) === "electric");
-    const selectedType = mahdarAccountType(c);
+    const selectedType = mahdarAccountType(effective);
     const formSystem = parseNum(val(els.m_systemBalance));
     const balanceOf = (account) => {
       if (!account) return null;
@@ -2260,7 +2282,7 @@
     const homeBalance = balanceOf(homeAccount);
     const electricBalance = balanceOf(electricAccount);
     const otherBalance = !homeAccount && !electricAccount && !blank
-      ? (formSystem ?? parseNum(c.balance)) : null;
+      ? (formSystem ?? parseNum(effective.balance)) : null;
     const systemTotal = blank ? null
       : [homeBalance, electricBalance, otherBalance]
         .filter((n) => n !== null).reduce((a, b) => a + b, 0);
@@ -2275,10 +2297,11 @@
       : (!merged || kind === selectedType) ? num(booksBalance) : "";
     const diffCol = (kind) => diff === null ? ""
       : (!merged || kind === selectedType) ? num(diff) : "";
-    const displayName = merged && c.unifiedName ? c.unifiedName : (c.name || "");
+    const displayName = central ? (c.unifiedName || central.name || "")
+      : merged && c.unifiedName ? c.unifiedName : (c.name || "");
     const displayCodes = merged
       ? accounts.map((x) => `${mahdarAccountType(x) === "home" ? "منزلي" : "كهرباء"} ${x.account}`).join(" / ")
-      : (c.account || "");
+      : central ? `${central.account} (مركزي)` : (c.account || "");
     const creditTotal = accounts.length
       ? accounts.reduce((a, x) => a + (parseNum(x.creditLimit) || 0), 0) : null;
     const guaranteeTotal = accounts.length
@@ -2311,7 +2334,7 @@
     const lastPaymentDate = sum.lastPaymentAt ? formatDateTime(sum.lastPaymentAt) : "";
     const lastPaymentValue = sum.lastPaymentAmount !== undefined && sum.lastPaymentAmount !== ""
       ? num(Math.abs(parseNum(sum.lastPaymentAmount) || 0)) : "";
-    const address = [c.companyChain, c.segment].filter(Boolean).join(" - ");
+    const address = [effective.companyChain, effective.segment].filter(Boolean).join(" - ") || [c.companyChain, c.segment].filter(Boolean).join(" - ");
     const performer = state.session?.user?.displayName || state.session?.user?.username || "";
     const check = (on) => on ? "☑" : "☐";
 
@@ -2350,7 +2373,7 @@
       <td class="label">قيمة آخر دفعة</td><td class="num">${esc(lastPaymentValue)}</td></tr>
   <tr><td class="label">تاريخ آخر دفعة</td><td>${esc(lastPaymentDate)}</td>
       <td class="label" colspan="2">أرقام واتس المعرض للمتابعة</td>
-      <td colspan="2">${esc(val(els.m_whatsappNumbers) || c.telephone || "")}</td></tr>
+      <td colspan="2">${esc(val(els.m_whatsappNumbers) || effective.telephone || c.telephone || "")}</td></tr>
 </table>
 
 <div class="section">ثالثاً: بيانات خاصة بقسم مراجعة الحسابات عن العميل</div>
@@ -2457,16 +2480,28 @@ window.addEventListener("load", () => {
         && (!chain || String(c.companyChain || "") === chain))
       .sort((a, b) => String(a.companyChain || "").localeCompare(String(b.companyChain || ""), "ar")
         || String(a.unifiedName || a.name || "").localeCompare(String(b.unifiedName || b.name || ""), "ar"));
-    // العميل صاحب حسابي منزلي وكهرباء بالاسم الموحد يطبع مرة واحدة مدمجًا.
+    // العميل صاحب حسابي منزلي وكهرباء بالاسم الموحد يطبع مرة واحدة مدمجًا،
+    // وفروع السلسلة تطبع مرة واحدة باسم حسابها المركزي صاحب الرصيد.
     const seen = new Set();
-    return filtered.filter((c) => {
+    const result = [];
+    for (const c of filtered) {
+      const central = mahdarCentralAccount(c);
+      if (central) {
+        const key = "central:" + String(central.account).toLowerCase();
+        if (seen.has(key)) continue;
+        seen.add(key);
+        result.push(central);
+        continue;
+      }
       const siblings = mahdarSiblingAccounts(c);
-      if (siblings.length < 2) return true;
-      const key = String(c.unifiedName || "").trim();
-      if (seen.has(key)) return false;
-      seen.add(key);
-      return true;
-    });
+      if (siblings.length > 1) {
+        const key = "unified:" + String(c.unifiedName || "").trim();
+        if (seen.has(key)) continue;
+        seen.add(key);
+      }
+      result.push(c);
+    }
+    return result;
   }
 
   function populateMahdarBulkFilters() {
