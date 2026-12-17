@@ -133,7 +133,7 @@ const api = {
     return apiPost("getCustomer", { account });
   },
   saveMatch(match) {
-    return apiPost("saveMatch", { match });
+    return apiPost("saveMatch", { match }, match && match.reportPhoto ? 180000 : undefined);
   },
   dashboardMetrics() {
     return apiPost("dashboardMetrics");

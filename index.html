@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261217-5" />
+  <link rel="stylesheet" href="css/styles.css?v=20261217-6" />
 </head>
 <body>
   <div class="app-shell">
@@ -425,6 +425,17 @@
                 <textarea id="m_customerIssues" rows="3" placeholder="مشاكل خاصة بالعميل"></textarea>
               </label>
 
+              <div class="field full-width">
+                <span>صورة المحضر الموقّع (اختياري)</span>
+                <div class="location-actions">
+                  <label class="btn btn-secondary" for="m_reportPhoto">تصوير / اختيار صورة المحضر</label>
+                  <input id="m_reportPhoto" type="file" accept="image/*" capture="environment" class="hidden" />
+                  <button id="removeReportPhotoBtn" class="btn btn-secondary hidden" type="button">حذف الصورة</button>
+                  <span id="reportPhotoStatus" class="muted">لم يتم إرفاق صورة.</span>
+                </div>
+                <img id="reportPhotoPreview" class="hidden" alt="معاينة صورة المحضر" style="max-width:220px;border-radius:10px;margin-top:8px" />
+              </div>
+
               <div class="field full-width location-field">
                 <span>موقع الزيارة (اختياري)</span>
                 <div class="location-actions">
@@ -788,8 +799,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261217-5"></script>
-  <script src="js/app.js?v=20261217-5"></script>
+  <script src="js/api.js?v=20261217-6"></script>
+  <script src="js/app.js?v=20261217-6"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>
