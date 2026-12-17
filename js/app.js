@@ -272,6 +272,7 @@
     document.getElementById("mahdarSearchInput")?.addEventListener("input", renderMahdarResults);
     document.getElementById("mahdarBulkSegment")?.addEventListener("change", populateMahdarBulkFilters);
     document.getElementById("mahdarBulkChain")?.addEventListener("change", updateMahdarBulkCount);
+    document.getElementById("mahdarBulkOnlyMovements")?.addEventListener("change", updateMahdarBulkCount);
     document.getElementById("printBulkMahdarBtn")?.addEventListener("click", printBulkMahdar);
     bindInlineCustomerSearch("matchSearchForm", "matchSearchInput", "matchSearchResults", "match", "اختيار لهذه المطابقة");
     bindInlineCustomerSearch("customerSearchForm", "customerSearchInput", "customerSearchResults", "customer", "عرض بيانات العميل");
@@ -736,6 +737,24 @@
       return row || null;
     } catch { return null; }
   }
+  // أكواد الحسابات التي لها حركات محفوظة محليًا، لفلتر الطباعة الجماعية.
+  async function idbMovementAccountKeys() {
+    if (state.movementAccountKeys) return state.movementAccountKeys;
+    try {
+      const db = await openIdb();
+      const keys = await new Promise((resolve) => {
+        const req = db.transaction("movements").objectStore("movements").getAllKeys();
+        req.onsuccess = () => resolve(req.result || []);
+        req.onerror = () => resolve([]);
+      });
+      db.close();
+      state.movementAccountKeys = new Set(keys.map((k) => movementAccountKey(k)));
+    } catch {
+      state.movementAccountKeys = new Set();
+    }
+    return state.movementAccountKeys;
+  }
+
   async function syncMovementsIndex(force = false) {
     const username = state.session?.user?.username || "";
     if (!username) return;
@@ -786,6 +805,7 @@
       });
       db.close();
       localStorage.setItem(syncTimestampKey("movementsSyncedAt"), String(now));
+      state.movementAccountKeys = null;
     } catch (err) {
       console.warn("Movements sync failed:", err);
       state.movementsSyncError = err?.message || String(err);
@@ -2110,6 +2130,9 @@
     if (!unified || !Array.isArray(state.customerIndex)) return [c];
     const group = state.customerIndex.filter(
       (x) => String(x.unifiedName || "").trim() === unified);
+    // عقود الشركات منفصلة ولا تُدمج: لو في المجموعة حساب مركزي، كل
+    // عقد يطبع لوحده حتى لو اشترك المركزيان في اسم موحد واحد.
+    if (group.some(isCentralAccount)) return [c];
     const home = group.filter((x) => mahdarAccountType(x) === "home");
     const electric = group.filter((x) => mahdarAccountType(x) === "electric");
     if (group.length > 4 || home.length > 1 || electric.length > 1
@@ -2133,7 +2156,14 @@
     const group = state.customerIndex.filter(
       (x) => String(x.unifiedName || "").trim() === unified);
     if (group.length < 3) return null;
-    return group.find(isCentralAccount) || null;
+    const centrals = group.filter(isCentralAccount);
+    if (centrals.length <= 1) return centrals[0] || null;
+    // أكثر من عقد مركزي لنفس الشركة (منزلي وكهرباء مثلًا): كل عقد
+    // لوحده، والفرع يروح لمركزي نفس نوع حسابه.
+    if (isCentralAccount(c)) return c;
+    const sameType = centrals.filter(
+      (x) => mahdarAccountType(x) === mahdarAccountType(c));
+    return sameType.length === 1 ? sameType[0] : null;
   }
 
   async function buildMahdarSheet(customerOverride, blank, forceBasic) {
@@ -2423,7 +2453,24 @@ window.addEventListener("load", () => {
     updateMahdarBulkCount();
   }
 
-  function updateMahdarBulkCount() {
+  // استبعاد العملاء الذين لم تتم عليهم أي حركات: مركز فيه 100 عميل
+  // الشغال فيهم 20 يطبع 20 محضرًا فقط. العميل المدمج يكفي أن يكون
+  // لأحد حسابيه حركات، والسلسلة تُفحص بحسابها المركزي.
+  async function mahdarBulkFilteredCustomers() {
+    const customers = mahdarBulkCustomers();
+    const onlyMovements = document.getElementById("mahdarBulkOnlyMovements")?.checked;
+    if (!onlyMovements || !customers.length) return { customers, excluded: 0 };
+    const keys = await idbMovementAccountKeys();
+    if (!keys.size) return { customers, excluded: 0 };
+    const kept = customers.filter((c) => {
+      const central = mahdarCentralAccount(c);
+      const accounts = central ? [central] : mahdarSiblingAccounts(c);
+      return accounts.some((x) => keys.has(movementAccountKey(x.account)));
+    });
+    return { customers: kept, excluded: customers.length - kept.length };
+  }
+
+  async function updateMahdarBulkCount() {
     const countEl = document.getElementById("mahdarBulkCount");
     const btn = document.getElementById("printBulkMahdarBtn");
     if (!countEl || !btn) return;
@@ -2432,15 +2479,18 @@ window.addEventListener("load", () => {
       btn.disabled = true;
       return;
     }
-    const count = mahdarBulkCustomers().length;
+    const { customers, excluded } = await mahdarBulkFilteredCustomers();
+    const count = customers.length;
     countEl.textContent = count
-      ? `${count} محضر في الاختيار الحالي، كل عميل في ورقة واحدة (المنزلي والكهرباء مدمجان بالاسم الموحد).`
-      : "اختر المحافظة عشان يظهر عدد العملاء.";
+      ? `${count} محضر في الاختيار الحالي، كل عميل في ورقة واحدة (المنزلي والكهرباء مدمجان بالاسم الموحد)${excluded ? `، واستُبعد ${excluded} عميل بدون حركات` : ""}.`
+      : excluded
+        ? `لا يوجد عملاء لهم حركات في الاختيار الحالي (استُبعد ${excluded} بدون حركات).`
+        : "اختر المحافظة عشان يظهر عدد العملاء.";
     btn.disabled = !count;
   }
 
   async function printBulkMahdar() {
-    const customers = mahdarBulkCustomers();
+    const { customers } = await mahdarBulkFilteredCustomers();
     if (!customers.length) return;
     if (customers.length > 60
       && !confirm(`هتطبع ${customers.length} محضر، كل عميل في ورقة. متأكد؟`)) return;
