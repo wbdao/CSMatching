@@ -2143,6 +2143,10 @@
   .label { background: #eef3f9; font-weight: 700; white-space: nowrap; }
   .num { text-align: center; direction: ltr; font-weight: 700; }
   .tall td { height: 36px; vertical-align: top; }
+  .ruled td { height: 58px; vertical-align: top; }
+  .ruled .lines { height: 100%;
+    background-image: repeating-linear-gradient(to bottom, transparent 0, transparent 17px, #a9bccd 17px, #a9bccd 18px);
+    background-position: 0 4px; }
   .sign td { height: 60px; vertical-align: bottom; }
   .foot { display: flex; justify-content: space-between; color: #5a718c; font-size: 11px; margin-top: 14px; }
   @media print { .no-print { display: none; } }
@@ -2170,7 +2174,7 @@
   <tr><td class="label">حالة المطابقة</td>
       <td colspan="3">${check(status === "مطابق")} مطابق &nbsp;&nbsp; ${check(status === "غير مطابق")} غير مطابق (يوجد فرق) &nbsp;&nbsp; ☐ تحت المراجعة</td></tr>
   <tr class="tall"><td class="label">ملاحظات العميل</td><td colspan="3">${esc(val(els.m_customerNotes))}</td></tr>
-  <tr class="tall"><td class="label">مشاكل خاصة بالعميل</td><td colspan="3">${esc(val(els.m_customerIssues))}</td></tr>
+  <tr class="ruled"><td class="label">مشاكل خاصة بالعميل</td><td colspan="3"><div class="lines">${esc(val(els.m_customerIssues))}</div></td></tr>
 </table>
 
 <div class="section">ثانياً: بيانات الائتمان والضمانات والفواتير</div>
