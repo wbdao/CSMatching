@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261217-2" />
+  <link rel="stylesheet" href="css/styles.css?v=20261217-3" />
 </head>
 <body>
   <div class="app-shell">
@@ -464,6 +464,10 @@
               </div>
             </div>
             <div class="view-footer-actions">
+              <label class="field" style="max-width:180px">
+                <span>سنة المحضر</span>
+                <input id="mahdarYear" type="number" inputmode="numeric" min="2020" max="2100" step="1" />
+              </label>
               <button class="btn btn-secondary" type="button" id="printBlankMahdarBtn">طباعة محضر فارغ</button>
             </div>
             <form id="mahdarSearchForm" class="search-bar">
@@ -784,8 +788,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261217-2"></script>
-  <script src="js/app.js?v=20261217-2"></script>
+  <script src="js/api.js?v=20261217-3"></script>
+  <script src="js/app.js?v=20261217-3"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>
