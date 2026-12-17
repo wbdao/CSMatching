@@ -2549,6 +2549,7 @@ window.addEventListener("load", () => {
       ${sum.chequeReturns ? `<span class="cheque-alert">تنبيه: شيكات مرتدة ${escapeHtml(sum.chequeReturns)}</span>` : ""}`;
     state.customerMovements = items;
     state.customerMovementSummary = sum;
+    updateCustomerAlertStrip(sum);
     renderTrialBalance(computeTrialBalanceClient(
       items, els.trialFromDate.value, els.trialToDate.value));
   }
@@ -2583,6 +2584,51 @@ window.addEventListener("load", () => {
     });
   }
 
+  // شريط ملخص العميل: الأهم للمحاسب في نظرة واحدة.
+  function renderCustomerSummaryStrip(c) {
+    const strip = document.getElementById("customerSummaryStrip");
+    const alertStrip = document.getElementById("customerAlertStrip");
+    if (!strip) return;
+    if (!c || !c.account) {
+      strip.classList.add("hidden");
+      if (alertStrip) alertStrip.classList.add("hidden");
+      return;
+    }
+    const item = (label, value, rtl) =>
+      `<div class="sum-item"><span class="label">${label}</span><div class="sum-value${rtl ? " rtl" : ""}">${escapeHtml(value)}</div></div>`;
+    strip.innerHTML =
+      item("مديونية العميل بالسيستم", formatNumber(c.balance)) +
+      item("الاسم الموحد", c.unifiedName || c.name || "-", true) +
+      item("المحافظة / المركز", [c.segment, c.companyChain].filter(Boolean).join(" / ") || "-", true) +
+      item("آخر دفعة", "جارٍ التحميل...", true);
+    strip.classList.remove("hidden");
+    if (alertStrip) alertStrip.classList.add("hidden");
+  }
+
+  function updateCustomerAlertStrip(sum) {
+    const strip = document.getElementById("customerSummaryStrip");
+    const alertStrip = document.getElementById("customerAlertStrip");
+    if (strip && sum) {
+      const last = strip.querySelectorAll(".sum-value")[3];
+      if (last) {
+        last.textContent = sum.lastPaymentAt
+          ? `${formatDateTime(sum.lastPaymentAt)} (${formatNumber(Math.abs(parseNum(sum.lastPaymentAmount) || 0))})`
+          : "لا توجد دفعات";
+      }
+    }
+    if (!alertStrip || !sum) return;
+    const alerts = [];
+    if (sum.lastPaymentAt) {
+      const days = Math.floor((Date.now() - new Date(sum.lastPaymentAt).getTime()) / 86400000);
+      if (days > 90) alerts.push(`آخر دفعة منذ ${days} يوم (أكثر من 90 يوم)`);
+    } else {
+      alerts.push("لا توجد دفعات مسجلة لهذا العميل");
+    }
+    if (sum.chequeReturns) alerts.push(`شيكات مرتدة: ${sum.chequeReturns}`);
+    alertStrip.textContent = alerts.length ? "تنبيه: " + alerts.join(" · ") : "";
+    alertStrip.classList.toggle("hidden", !alerts.length);
+  }
+
   function renderCustomer(customer) {
     const c = customer || {};
     els.c_account.textContent = displayValue(c.account);
@@ -2603,6 +2649,7 @@ window.addEventListener("load", () => {
     els.c_eligibleCreditLimit.textContent = formatNumber(c.eligibleCreditLimit);
     els.c_idNumber.textContent = displayValue(c.idNumber);
     updateWhatsappCustomerLink(c);
+    renderCustomerSummaryStrip(c);
 
     updateMatchCustomerBanner();
     if (customer && c.account) {
@@ -2702,15 +2749,22 @@ window.addEventListener("load", () => {
     const systemBalance = parseNum(els.m_systemBalance.value);
     const booksBalance = parseNum(els.m_customerBooksBalance.value);
 
+    const badge = document.getElementById("matchStatusBadge");
     if (systemBalance === null || booksBalance === null) {
       els.m_difference.value = "";
       els.m_matchStatus.value = "";
+      if (badge) badge.classList.add("hidden");
       return;
     }
 
     const diff = roundTo(systemBalance - booksBalance, 2);
     els.m_difference.value = formatNumber(diff);
-    els.m_matchStatus.value = (diff > -1 && diff < 1) ? "مطابق" : "غير مطابق";
+    const matched = diff > -1 && diff < 1;
+    els.m_matchStatus.value = matched ? "مطابق" : "غير مطابق";
+    if (badge) {
+      badge.textContent = matched ? "✓ مطابق" : "✗ غير مطابق";
+      badge.className = "match-status-badge " + (matched ? "ok" : "bad");
+    }
   }
 
   async function onSaveMatchSubmit(e) {

@@ -10,7 +10,10 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261217-16" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="css/styles.css?v=20261217-17" />
 </head>
 <body>
   <div class="app-shell">
@@ -233,6 +236,8 @@
             </form>
             <div id="customerSearchResults" class="results-list"></div>
 
+            <div id="customerSummaryStrip" class="customer-summary-strip hidden"></div>
+            <div id="customerAlertStrip" class="customer-alert-strip hidden"></div>
             <div class="customer-grid">
               <div class="info-item highlight balance-highlight"><span class="label">Balance · مديونية العميل بالسيستم</span><div id="c_balance" class="value">-</div></div>
               <div class="info-item"><span class="label">Account · كود العميل</span><div id="c_account" class="value">-</div></div>
@@ -340,6 +345,7 @@
                   <label class="field result-field">
                     <span>حالة المطابقة (تلقائي)</span>
                     <input id="m_matchStatus" type="text" readonly class="readonly-input" placeholder="تُحسب تلقائيًا" />
+                    <span id="matchStatusBadge" class="match-status-badge hidden"></span>
                     <small class="hint">مطابق عندما يكون الفرق أكبر من -1 وأقل من 1</small>
                   </label>
                 </div>
@@ -800,8 +806,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261217-16"></script>
-  <script src="js/app.js?v=20261217-16"></script>
+  <script src="js/api.js?v=20261217-17"></script>
+  <script src="js/app.js?v=20261217-17"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>

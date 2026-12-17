@@ -31,7 +31,7 @@ body { overflow-x: clip; }
 img, svg, video { max-width: 100%; }
 body {
   margin: 0;
-  font-family: "Segoe UI", Tahoma, Arial, sans-serif;
+  font-family: "Cairo", "Segoe UI", Tahoma, Arial, sans-serif;
   background:
     radial-gradient(circle at top left, rgba(20, 184, 166, 0.12), transparent 34rem),
     var(--bg);
@@ -1202,3 +1202,31 @@ body:not(.is-authenticated) .sidebar-nav { opacity: 0.45; pointer-events: none; 
 .trial-modal-body .num { direction:ltr;text-align:left;font-weight:700;white-space:nowrap; }
 .trial-modal-total td { font-weight:800;background:rgba(15,118,110,.06); }
 @media (max-width:720px){ .trial-modal-body th,.trial-modal-body td{padding:8px 6px;font-size:.85rem;} }
+
+/* --- حزمة تحسين التصميم الأولى --- */
+body { font-variant-numeric: tabular-nums; }
+.value, .num, .stat-value, td.num, .trial-balance td, input[inputmode="decimal"] {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: 0.01em;
+}
+.customer-summary-strip {
+  display: flex; flex-wrap: wrap; gap: 10px; margin: 14px 0 0;
+}
+.customer-summary-strip .sum-item {
+  flex: 1 1 160px; background: var(--primary-soft); border: 1px solid var(--border);
+  border-radius: var(--radius-sm); padding: 10px 14px;
+}
+.customer-summary-strip .sum-item .label { display: block; color: var(--muted); font-size: 0.82rem; }
+.customer-summary-strip .sum-item .sum-value { font-weight: 800; font-size: 1.12rem; direction: ltr; text-align: right; }
+.customer-summary-strip .sum-item .sum-value.rtl { direction: rtl; }
+.customer-alert-strip {
+  margin: 10px 0 0; padding: 10px 14px; border-radius: var(--radius-sm);
+  background: var(--danger-soft); color: var(--danger);
+  border: 1px solid #f1caca; font-weight: 700;
+}
+.match-status-badge {
+  display: inline-block; margin-top: 8px; padding: 6px 18px;
+  border-radius: 999px; font-weight: 800; font-size: 1.05rem;
+}
+.match-status-badge.ok { background: var(--success-soft); color: var(--success); border: 1px solid #bfe3cd; }
+.match-status-badge.bad { background: var(--danger-soft); color: var(--danger); border: 1px solid #f1caca; }
