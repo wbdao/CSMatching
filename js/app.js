@@ -2126,30 +2126,31 @@
     const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
 <title>محضر مطابقة أرصدة العملاء ${formYear}م ${c.account ? " — " + esc(c.account) : ""}</title>
 <style>
-  @page { size: A4; margin: 12mm; }
+  @page { size: A4; margin: 10mm; }
   * { box-sizing: border-box; }
-  body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #16283c; margin: 0; font-size: 13px; }
+  body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #16283c; margin: 0; font-size: 12px; }
+  .sheet { page-break-inside: avoid; }
   .head { display: flex; justify-content: space-between; align-items: flex-start; }
-  h1 { font-size: 22px; margin: 0 0 8px; }
+  h1 { font-size: 20px; margin: 0 0 6px; }
   .dept { border: 1.5px solid #16283c; padding: 4px 14px; font-weight: 700; }
-  .intro { border: 1.5px solid #16283c; border-inline-start: 6px solid #16283c; padding: 10px 14px; line-height: 2.1; margin-bottom: 10px; }
+  .intro { border: 1.5px solid #16283c; border-inline-start: 6px solid #16283c; padding: 8px 12px; line-height: 1.9; margin-bottom: 8px; }
   .fill { border-bottom: 1px dotted #555; padding: 0 6px; font-weight: 700; }
   .section { background: #dfe8f2; border: 1.5px solid #16283c; border-inline-start: 6px solid #16283c;
-             padding: 5px 12px; font-weight: 800; margin: 12px 0 0; }
+             padding: 4px 12px; font-weight: 800; margin: 8px 0 0; }
   table { width: 100%; border-collapse: collapse; }
-  td, th { border: 1px solid #7d93ad; padding: 6px 10px; min-height: 26px; }
+  td, th { border: 1px solid #7d93ad; padding: 4px 8px; }
   th { background: #eef3f9; }
   .label { background: #eef3f9; font-weight: 700; white-space: nowrap; }
   .num { text-align: center; direction: ltr; font-weight: 700; }
-  .tall td { height: 44px; vertical-align: top; }
-  .sign td { height: 74px; vertical-align: bottom; }
-  .foot { display: flex; justify-content: space-between; color: #5a718c; font-size: 11px; margin-top: 26px; }
+  .tall td { height: 36px; vertical-align: top; }
+  .sign td { height: 60px; vertical-align: bottom; }
+  .foot { display: flex; justify-content: space-between; color: #5a718c; font-size: 11px; margin-top: 14px; }
   @media print { .no-print { display: none; } }
   .no-print { text-align: center; margin: 14px; }
   .no-print button { font-size: 16px; padding: 10px 34px; cursor: pointer; }
 </style></head><body>
 <div class="no-print"><button onclick="window.print()">طباعة المحضر</button></div>
-<div class="head"><h1>مطابقة أرصدة العملاء ${formYear}م</h1><div class="dept">قسم الحسابات / مراجعة الحسابات</div></div>
+<div class="sheet"><div class="head"><h1>مطابقة أرصدة العملاء ${formYear}م</h1><div class="dept">قسم الحسابات / مراجعة الحسابات</div></div>
 <div class="intro">
   إنه في يوم <span class="fill">${esc(dayName)}</span> الموافق <span class="fill">${esc(dateText)}</span>
   تمت الزيارة الميدانية للسيد العميل <span class="fill">${esc(c.name || "")}</span> / كود العميل <span class="fill">${esc(c.account)}</span><br>
@@ -2213,8 +2214,18 @@
     <td>المراجع: ................ &nbsp; التاريخ: ....../....../${formYear}</td>
   </tr>
 </table>
-<div class="foot"><span>نموذج مطابقة أرصدة العملاء ${formYear}م — قسم الحسابات</span><span>صفحة 1 من 1</span></div>
-<script>window.addEventListener("load", () => setTimeout(() => window.print(), 350));<\/script>
+<div class="foot"><span>نموذج مطابقة أرصدة العملاء ${formYear}م — قسم الحسابات</span><span>صفحة 1 من 1</span></div></div>
+<script>
+window.addEventListener("load", () => {
+  // المحضر ورقة واحدة مع كل محاسب: تصغير تلقائي لو المحتوى زاد عن صفحة A4.
+  const sheet = document.querySelector(".sheet");
+  const maxH = 1030;
+  if (sheet && sheet.scrollHeight > maxH) {
+    document.body.style.zoom = String(maxH / sheet.scrollHeight);
+  }
+  setTimeout(() => window.print(), 350);
+});
+<\/script>
 </body></html>`;
 
     const win = window.open("", "_blank");
