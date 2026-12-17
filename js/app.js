@@ -276,11 +276,8 @@
       renderMahdarResults();
     });
     document.getElementById("mahdarSearchInput")?.addEventListener("input", renderMahdarResults);
-    document.getElementById("matchSearchForm")?.addEventListener("submit", (e) => {
-      e.preventDefault();
-      renderMatchSearchResults();
-    });
-    document.getElementById("matchSearchInput")?.addEventListener("input", renderMatchSearchResults);
+    bindInlineCustomerSearch("matchSearchForm", "matchSearchInput", "matchSearchResults", "match", "اختيار لهذه المطابقة");
+    bindInlineCustomerSearch("customerSearchForm", "customerSearchInput", "customerSearchResults", "customer", "عرض بيانات العميل");
     const mahdarYearInput = document.getElementById("mahdarYear");
     if (mahdarYearInput) {
       const now = new Date();
@@ -2116,11 +2113,20 @@
   }
 
 
-  // Customer search inside the match form: selecting a customer fills the
-  // form in place, without leaving the match screen.
-  function renderMatchSearchResults() {
-    const input = document.getElementById("matchSearchInput");
-    const box = document.getElementById("matchSearchResults");
+  // Inline customer search inside a screen: selecting a customer fills
+  // that screen in place, without leaving it.
+  function bindInlineCustomerSearch(formId, inputId, boxId, stayView, buttonLabel) {
+    const render = () => renderInlineCustomerSearch(inputId, boxId, stayView, buttonLabel);
+    document.getElementById(formId)?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      render();
+    });
+    document.getElementById(inputId)?.addEventListener("input", render);
+  }
+
+  function renderInlineCustomerSearch(inputId, boxId, stayView, buttonLabel) {
+    const input = document.getElementById(inputId);
+    const box = document.getElementById(boxId);
     if (!input || !box) return;
     const q = input.value.trim();
     if (!q) { box.innerHTML = ""; return; }
@@ -2139,13 +2145,13 @@
           </div>
         </div>
         <div class="result-actions">
-          <button type="button" class="btn btn-primary btn-small" data-match-select="${escapeAttr(c.account || "")}">اختيار لهذه المطابقة</button>
+          <button type="button" class="btn btn-primary btn-small" data-inline-select="${escapeAttr(c.account || "")}">${escapeHtml(buttonLabel)}</button>
         </div>
       </article>`).join("") + (hasMore ? '<div class="empty-state">وفيه نتائج أكتر، ضيّق البحث.</div>' : "")
       : '<div class="empty-state">لا توجد نتائج مطابقة.</div>';
-    box.querySelectorAll("[data-match-select]").forEach((btn) => {
+    box.querySelectorAll("[data-inline-select]").forEach((btn) => {
       btn.addEventListener("click", async () => {
-        await loadCustomer(btn.getAttribute("data-match-select"), "match");
+        await loadCustomer(btn.getAttribute("data-inline-select"), stayView);
         box.innerHTML = "";
         input.value = "";
       });
