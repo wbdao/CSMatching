@@ -61,11 +61,6 @@
     els.pageEyebrow = document.getElementById("pageEyebrow");
     els.overviewUsersAction = document.getElementById("overviewUsersAction");
 
-    els.searchForm = document.getElementById("searchForm");
-    els.searchInput = document.getElementById("searchInput");
-    els.searchBtn = document.getElementById("searchBtn");
-    els.searchMessage = document.getElementById("searchMessage");
-    els.searchResults = document.getElementById("searchResults");
 
     els.selectedCustomerBadge = document.getElementById("selectedCustomerBadge");
     els.matchForm = document.getElementById("matchForm");
@@ -250,7 +245,6 @@
           '<div class="empty-state">حركات العميل لسه بتتحمل، استنى ثواني واضغط عرض الميزان تاني.</div>';
       }
     });
-    els.searchForm.addEventListener("submit", onSearchSubmit);
     els.matchForm.addEventListener("submit", onSaveMatchSubmit);
     els.resetMatchBtn.addEventListener("click", () => resetMatchForm(true));
 
@@ -482,7 +476,7 @@
       showLoggedIn(session);
       els.loginForm.reset();
       if (!warnIfNoWarehouseGroups(res.user)) {
-        showMessage(els.searchMessage, "تم تسجيل الدخول. يمكنك البحث عن العملاء الآن.", "success");
+        showMessage(els.loginMessage, "تم تسجيل الدخول. يمكنك البحث عن العملاء الآن.", "success");
       }
     } catch (err) {
       showMessage(els.loginMessage, err.message || "فشل تسجيل الدخول.", "error");
@@ -575,9 +569,6 @@
     state.usersRequestSeq += 1;
     state.managedUsers = [];
     state.editingUsername = "";
-    els.searchResults.innerHTML = "";
-    els.searchInput.value = "";
-    clearMessage(els.searchMessage);
     clearMessage(els.saveMessage);
     clearMessage(els.userAdminMessage);
     els.usersList.innerHTML = "";
@@ -868,7 +859,7 @@
     const hash = String(window.location.hash || "").replace(/^#/, "");
     const aliases = {
       overviewSection: "overview",
-      searchSection: "search",
+      searchSection: "customer",
       customerSection: "customer",
       matchSection: "match",
       worklistSection: "worklist",
@@ -882,9 +873,8 @@
   function showView(view, updateHash = true) {
     const titles = {
       overview: ["لوحة العمل الميدانية", "نظرة عامة"],
-      search: ["الخطوة 1 · البحث", "البحث عن عميل"],
-      customer: ["الخطوة 2 · مراجعة البيانات", "بيانات العميل"],
-      match: ["الخطوة 3 · التسجيل", "نموذج المطابقة"],
+      customer: ["الخطوة 1 · مراجعة البيانات", "بيانات العميل"],
+      match: ["الخطوة 2 · التسجيل", "نموذج المطابقة"],
       mahdar: ["الطباعة الميدانية", "محضر المطابقة"],
       worklist: ["أولويات المتابعة", "قائمة عمل العملاء"],
       history: ["المتابعة والتقارير", "سجل المطابقات"],
@@ -918,7 +908,7 @@
     if (nextView === "worklist") loadCustomerWorklist(false);
     if (nextView === "audit") loadAuditLog(false);
     if (nextView === "overview" && state.session?.token) loadDashboardMetrics(false);
-    if (nextView === "search") els.searchInput.focus();
+    if (nextView === "customer") document.getElementById("customerSearchInput")?.focus();
     if (nextView === "mahdar") { populateMahdarBulkFilters(); document.getElementById("mahdarSearchInput")?.focus(); }
     if (nextView === "match") updateMatchCustomerBanner();
   }
@@ -1736,98 +1726,6 @@
     }
   }
 
-  async function onSearchSubmit(e) {
-    e.preventDefault();
-    clearMessage(els.searchMessage);
-
-    if (!ensureSession()) return;
-    const q = els.searchInput.value.trim();
-    if (!q) {
-      showMessage(els.searchMessage, "اكتب كود العميل أو الاسم أو رقم الهاتف للبحث.", "warn");
-      return;
-    }
-
-    const requestSeq = ++state.searchRequestSeq;
-    setBusy(els.searchBtn, true, "جارٍ البحث...");
-    els.searchResults.innerHTML = '<div class="empty-state">جارٍ البحث...</div>';
-    try {
-      if (!state.customerIndex?.length) {
-        // The customer index is fetched once on open; wait for that request
-        // instead of running a new server search on every submit.
-        if (!state.indexSyncPromise) state.indexSyncPromise = syncCustomerIndex();
-        await state.indexSyncPromise;
-        if (!state.customerIndex?.length) {
-          els.searchResults.innerHTML = '<div class="empty-state">لا توجد بيانات عملاء محلية للبحث.</div>';
-          showMessage(els.searchMessage, "لا توجد بيانات محلية. استخدم زر مسح/إعادة مزامنة البيانات المحلية.", "warn");
-          return;
-        }
-      }
-      const res = localSearchCustomers(q);
-      if (requestSeq !== state.searchRequestSeq) return;
-      const items = Array.isArray(res.items) ? res.items : [];
-      renderSearchResults(items);
-      if (!items.length) {
-        showMessage(els.searchMessage, "لا توجد نتائج مطابقة ضمن صلاحياتك.", "warn");
-      } else if (res.hasMore) {
-        showMessage(
-          els.searchMessage,
-          `يتم عرض أول ${items.length} نتيجة فقط، وهناك نتائج أخرى. ضيّق البحث بالكود أو رقم الهاتف.`,
-          "warn"
-        );
-      } else {
-        showMessage(els.searchMessage, `تم العثور على ${items.length} نتيجة.`, "success");
-      }
-    } catch (err) {
-      if (requestSeq !== state.searchRequestSeq) return;
-      els.searchResults.innerHTML = "";
-      handleApiError(err, els.searchMessage, "تعذر تنفيذ البحث.");
-    } finally {
-      if (requestSeq === state.searchRequestSeq) {
-        setBusy(els.searchBtn, false, "بحث");
-      }
-    }
-  }
-
-  function renderSearchResults(items) {
-    state.searchItems = items;
-    if (!items.length) {
-      els.searchResults.innerHTML = '<div class="empty-state">لا توجد نتائج.</div>';
-      return;
-    }
-
-    els.searchResults.innerHTML = items.map((item) => {
-      const account = escapeHtml(item.account || "");
-      const name = escapeHtml(item.name || "");
-      const unified = escapeHtml(item.unifiedName || "");
-      const phone = escapeHtml(item.telephone || "");
-      const wh = escapeHtml(item.warehouseGroup || "");
-      const balance = escapeHtml(formatNumber(item.balance));
-      return `
-        <article class="result-item">
-          <div class="result-main">
-            <p class="result-title">${name || "(بدون اسم)"} <span class="muted">(${account || "-"})</span></p>
-            <div class="result-meta">
-              <span>الهاتف: ${phone || "-"}</span>
-              <span>المخزن: ${wh || "-"}</span>
-              <span>المديونية: ${balance}</span>
-              ${unified ? `<span>الاسم الموحد: ${unified}</span>` : ""}
-            </div>
-          </div>
-          <div class="result-actions">
-            <button type="button" class="btn btn-secondary btn-small" data-select-account="${escapeAttr(item.account || "")}">اختيار</button>
-          </div>
-        </article>
-      `;
-    }).join("");
-
-    els.searchResults.querySelectorAll("[data-select-account]").forEach((btn) => {
-      btn.addEventListener("click", async () => {
-        const account = btn.getAttribute("data-select-account");
-        if (account) await loadCustomer(account);
-      });
-    });
-  }
-
   async function loadCustomer(account, stayView) {
     if (!ensureSession()) return;
     const sameAccount = (c) =>
@@ -1843,14 +1741,13 @@
       local = findLocal();
     }
     if (!local) {
-      showMessage(els.searchMessage, "العميل غير موجود في البيانات المحلية. استخدم زر مسح/إعادة مزامنة البيانات المحلية.", "warn");
+      alert("العميل غير موجود في البيانات المحلية. استخدم زر مسح/إعادة مزامنة البيانات المحلية.");
       return;
     }
     const previousAccount = String(state.selectedCustomer?.account || "");
     state.selectedCustomer = local;
     renderCustomer(local);
     prefillMatchFormFromCustomer(local, previousAccount !== String(local.account || ""));
-    showMessage(els.searchMessage, "تم تحميل بيانات العميل من البيانات المحلية.", "success");
     showView(stayView || "customer");
   }
 
@@ -3081,7 +2978,7 @@ window.addEventListener("load", () => {
     const hasGroups = Array.isArray(groups) ? groups.filter(Boolean).length > 0 : Boolean(String(groups || "").trim());
     if (hasGroups) return false;
     showMessage(
-      els.searchMessage,
+      els.loginMessage,
       "حسابك مسجل الدخول، لكن لا توجد Warehouse Groups مربوطة به. اطلب من المسؤول إضافة warehouse_groups لحسابك في تبويب Users.",
       "warn"
     );

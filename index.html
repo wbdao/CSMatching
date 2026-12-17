@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261217-12" />
+  <link rel="stylesheet" href="css/styles.css?v=20261217-13" />
 </head>
 <body>
   <div class="app-shell">
@@ -29,10 +29,6 @@
         <a href="#overview" class="nav-link is-active" data-view-link="overview">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="3" width="7" height="9" rx="1.5"/><rect x="14" y="3" width="7" height="5" rx="1.5"/><rect x="14" y="12" width="7" height="9" rx="1.5"/><rect x="3" y="16" width="7" height="5" rx="1.5"/></svg>
           <span>نظرة عامة</span>
-        </a>
-        <a href="#search" class="nav-link" data-view-link="search">
-          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg>
-          <span>البحث عن عميل</span>
         </a>
         <a href="#customer" class="nav-link" data-view-link="customer">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg>
@@ -158,11 +154,6 @@
             </div>
 
             <div class="quick-actions" aria-label="إجراءات سريعة">
-              <button class="quick-action-card" type="button" data-go-view="search">
-                <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
-                <strong>البحث عن عميل</strong>
-                <span>ابحث بالكود أو الاسم أو الهاتف داخل صلاحيتك.</span>
-              </button>
               <button class="quick-action-card" type="button" data-go-view="customer">
                 <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/></svg></span>
                 <strong>بيانات العميل</strong>
@@ -220,35 +211,12 @@
             </section>
           </section>
 
-          <section id="searchSection" class="card dashboard-card app-view hidden" data-view-section="search">
-            <div class="section-head">
-              <div class="section-title-wrap">
-                <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="11" cy="11" r="7"/><path d="m20 20-3.5-3.5"/></svg></span>
-                <div>
-                  <p class="section-kicker">الخطوة 1 · البحث</p>
-                  <h2>ابحث عن العميل</h2>
-                  <p class="muted">ابحث بالكود أو الاسم أو رقم الهاتف أو الاسم الموحد، داخل العملاء المسموح لك بهم فقط.</p>
-                </div>
-              </div>
-            </div>
-
-            <form id="searchForm" class="search-bar">
-              <label class="field search-field">
-                <span class="sr-only">بحث</span>
-                <input id="searchInput" type="search" placeholder="اكتب كود العميل / الاسم / الهاتف..." />
-              </label>
-              <button type="submit" class="btn btn-primary" id="searchBtn">بحث</button>
-            </form>
-            <div id="searchMessage" class="message" aria-live="polite"></div>
-            <div id="searchResults" class="results-list"></div>
-          </section>
-
           <section id="customerSection" class="card dashboard-card app-view hidden" data-view-section="customer">
             <div class="section-head row-between">
               <div class="section-title-wrap">
                 <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M22 21v-2a4 4 0 0 0-3-3.87"/><path d="M16 3.13a4 4 0 0 1 0 7.75"/></svg></span>
                 <div>
-                  <p class="section-kicker">الخطوة 2 · مراجعة البيانات</p>
+                  <p class="section-kicker">الخطوة 1 · مراجعة البيانات</p>
                   <h2>بيانات العميل</h2>
                   <p class="muted">بيانات قاعدة العملاء للقراءة فقط، وتُجلب حسب صلاحيتك.</p>
                 </div>
@@ -296,7 +264,6 @@
               <div id="trialBalance" class="trial-balance"></div>
             </div>
             <div class="view-footer-actions">
-              <button class="btn btn-secondary" type="button" data-go-view="search">بحث عن عميل آخر</button>
               <a id="whatsappCustomerBtn" class="btn btn-secondary hidden" href="#" target="_blank" rel="noopener">مراسلة واتساب</a>
               <button class="btn btn-secondary" type="button" id="printMahdarBtn">طباعة محضر المطابقة</button>
               <button class="btn btn-primary" type="button" data-go-view="match">الانتقال إلى نموذج المطابقة</button>
@@ -308,7 +275,7 @@
               <div class="section-title-wrap">
                 <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg></span>
                 <div>
-                  <p class="section-kicker">الخطوة 3 · التسجيل</p>
+                  <p class="section-kicker">الخطوة 2 · التسجيل</p>
                   <h2>نموذج المطابقة</h2>
                   <p class="muted">كل حفظ ينشئ سجلًا جديدًا. الفرق وحالة المطابقة يُحسبان تلقائيًا.</p>
                 </div>
@@ -829,8 +796,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261217-12"></script>
-  <script src="js/app.js?v=20261217-12"></script>
+  <script src="js/api.js?v=20261217-13"></script>
+  <script src="js/app.js?v=20261217-13"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>
