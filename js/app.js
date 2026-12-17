@@ -276,6 +276,11 @@
       renderMahdarResults();
     });
     document.getElementById("mahdarSearchInput")?.addEventListener("input", renderMahdarResults);
+    document.getElementById("matchSearchForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      renderMatchSearchResults();
+    });
+    document.getElementById("matchSearchInput")?.addEventListener("input", renderMatchSearchResults);
     const mahdarYearInput = document.getElementById("mahdarYear");
     if (mahdarYearInput) {
       const now = new Date();
@@ -1823,7 +1828,7 @@
     });
   }
 
-  async function loadCustomer(account) {
+  async function loadCustomer(account, stayView) {
     if (!ensureSession()) return;
     const sameAccount = (c) =>
       String(c.account || "").trim().toLowerCase() ===
@@ -1846,7 +1851,7 @@
     renderCustomer(local);
     prefillMatchFormFromCustomer(local, previousAccount !== String(local.account || ""));
     showMessage(els.searchMessage, "تم تحميل بيانات العميل من البيانات المحلية.", "success");
-    showView("customer");
+    showView(stayView || "customer");
   }
 
   function computeTrialBalanceClient(items, fromDateValue, toDateValue) {
@@ -2108,6 +2113,43 @@
       modal.classList.add("hidden");
       alert(err?.message || "تعذر تحميل صورة المحضر.");
     }
+  }
+
+
+  // Customer search inside the match form: selecting a customer fills the
+  // form in place, without leaving the match screen.
+  function renderMatchSearchResults() {
+    const input = document.getElementById("matchSearchInput");
+    const box = document.getElementById("matchSearchResults");
+    if (!input || !box) return;
+    const q = input.value.trim();
+    if (!q) { box.innerHTML = ""; return; }
+    if (!state.customerIndex?.length) {
+      box.innerHTML = '<div class="empty-state">بيانات العملاء لسه بتتزامن، استنى ثواني وحاول تاني.</div>';
+      return;
+    }
+    const { items, hasMore } = localSearchCustomers(q);
+    box.innerHTML = items.length ? items.map((c) => `
+      <article class="result-item">
+        <div class="result-main">
+          <p class="result-title">${escapeHtml(c.name || "-")} <span class="muted">(${escapeHtml(c.account || "-")})</span></p>
+          <div class="result-meta">
+            <span>${escapeHtml([c.companyChain, c.segment].filter(Boolean).join(" - "))}</span>
+            <span>المديونية: ${escapeHtml(formatNumber(c.balance))}</span>
+          </div>
+        </div>
+        <div class="result-actions">
+          <button type="button" class="btn btn-primary btn-small" data-match-select="${escapeAttr(c.account || "")}">اختيار لهذه المطابقة</button>
+        </div>
+      </article>`).join("") + (hasMore ? '<div class="empty-state">وفيه نتائج أكتر، ضيّق البحث.</div>' : "")
+      : '<div class="empty-state">لا توجد نتائج مطابقة.</div>';
+    box.querySelectorAll("[data-match-select]").forEach((btn) => {
+      btn.addEventListener("click", async () => {
+        await loadCustomer(btn.getAttribute("data-match-select"), "match");
+        box.innerHTML = "";
+        input.value = "";
+      });
+    });
   }
 
   function renderMahdarResults() {
