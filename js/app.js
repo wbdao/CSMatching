@@ -261,6 +261,12 @@
     els.captureLocationBtn.addEventListener("click", captureVisitLocation);
     document.getElementById("printMahdarBtn")?.addEventListener("click", printMatchReport);
     document.getElementById("printMahdarBtn2")?.addEventListener("click", printMatchReport);
+    document.getElementById("printBlankMahdarBtn")?.addEventListener("click", () => printMatchReport(null, true));
+    document.getElementById("mahdarSearchForm")?.addEventListener("submit", (e) => {
+      e.preventDefault();
+      renderMahdarResults();
+    });
+    document.getElementById("mahdarSearchInput")?.addEventListener("input", renderMahdarResults);
     els.installAppBtn.addEventListener("click", installApp);
     els.clearLocalDataBtn?.addEventListener("click", onClearLocalDataClick);
     window.addEventListener("online", updateConnectionStatus);
@@ -855,6 +861,7 @@
       search: ["الخطوة 1 · البحث", "البحث عن عميل"],
       customer: ["الخطوة 2 · مراجعة البيانات", "بيانات العميل"],
       match: ["الخطوة 3 · التسجيل", "نموذج المطابقة"],
+      mahdar: ["الطباعة الميدانية", "محضر المطابقة"],
       worklist: ["أولويات المتابعة", "قائمة عمل العملاء"],
       history: ["المتابعة والتقارير", "سجل المطابقات"],
       users: ["إدارة النظام", "إدارة المستخدمين"],
@@ -888,6 +895,7 @@
     if (nextView === "audit") loadAuditLog(false);
     if (nextView === "overview" && state.session?.token) loadDashboardMetrics(false);
     if (nextView === "search") els.searchInput.focus();
+    if (nextView === "mahdar") document.getElementById("mahdarSearchInput")?.focus();
   }
 
   function isCurrentUserAdmin() {
@@ -2008,22 +2016,53 @@
   }
 
 
+
+  function renderMahdarResults() {
+    const input = document.getElementById("mahdarSearchInput");
+    const box = document.getElementById("mahdarResults");
+    const msg = document.getElementById("mahdarSearchMessage");
+    if (!input || !box) return;
+    const q = input.value.trim();
+    if (!q) { box.innerHTML = ""; if (msg) msg.textContent = ""; return; }
+    if (!state.customerIndex?.length) {
+      if (msg) msg.textContent = "بيانات العملاء لسه بتتزامن، استنى ثواني وحاول تاني.";
+      box.innerHTML = "";
+      return;
+    }
+    const { items, hasMore } = localSearchCustomers(q);
+    if (msg) msg.textContent = items.length
+      ? `ظهر ${items.length} عميل${hasMore ? " (وفيه أكتر، ضيّق البحث)" : ""}. اختر العميل لطباعة محضره ببياناته.`
+      : "لا توجد نتائج مطابقة.";
+    box.innerHTML = items.map((c, i) => `
+      <article class="result-item">
+        <div class="result-main">
+          <p class="result-title">${escapeHtml(c.name || "-")}</p>
+          <div class="result-meta">${escapeHtml(c.account || "")} · ${escapeHtml(c.companyChain || "")} - ${escapeHtml(c.segment || "")} · مديونية ${escapeHtml(formatNumber(c.balance))}</div>
+        </div>
+        <button class="btn btn-primary btn-small" type="button" data-mahdar-print="${i}">طباعة محضر العميل</button>
+      </article>`).join("");
+    box.querySelectorAll("[data-mahdar-print]").forEach((btn) => {
+      btn.addEventListener("click", () => printMatchReport(items[Number(btn.getAttribute("data-mahdar-print"))], false));
+    });
+  }
+
   // محضر مطابقة أرصدة العملاء: نموذج قابل للطباعة بنفس شكل الورقة،
   // مملوء بالبيانات الأساسية المتاحة وباقي الخانات فارغة للكتابة اليدوية.
-  function printMatchReport() {
-    const c = state.selectedCustomer;
-    if (!c || !c.account) {
+  async function printMatchReport(customerOverride, blank) {
+    const c = blank ? {} : (customerOverride || state.selectedCustomer);
+    if (!blank && (!c || !c.account)) {
       alert("اختر عميلًا أولًا لطباعة محضر المطابقة.");
       return;
     }
-    const val = (el) => (el && el.value ? String(el.value).trim() : "");
+    const useForm = !blank && (!customerOverride || String(customerOverride.account || "").toLowerCase() === String(state.selectedCustomer?.account || "").toLowerCase());
+    const val = (el) => (useForm && el && el.value ? String(el.value).trim() : "");
     const num = (v) => {
       const n = parseNum(v);
       return n === null ? "" : formatNumber(n);
     };
     const esc = escapeHtml;
     const now = new Date();
-    const matchDate = els.m_matchDate && els.m_matchDate.value
+    const matchDate = useForm && els.m_matchDate && els.m_matchDate.value
       ? new Date(els.m_matchDate.value) : now;
     const dayName = matchDate.toLocaleDateString("ar-EG", { weekday: "long" });
     const dateText = matchDate.toLocaleDateString("en-GB");
@@ -2047,8 +2086,18 @@
       return isHome ? num(amount) : "";
     };
 
-    const sum = state.customerMovementSummary || {};
-    const items = Array.isArray(state.customerMovements) ? state.customerMovements : [];
+    let sum = {};
+    let items = [];
+    if (!blank) {
+      if (useForm) {
+        sum = state.customerMovementSummary || {};
+        items = Array.isArray(state.customerMovements) ? state.customerMovements : [];
+      } else {
+        const cached = await idbGetMovements(c.account);
+        sum = cached?.summary || {};
+        items = cached?.items || [];
+      }
+    }
     const lastInvoice = items.find((i) => String(i.mvoucher || "").toUpperCase() === "CUSI");
     const lastInvoiceValue = val(els.m_lastInvoiceValue) || (lastInvoice ? num(lastInvoice.amount) : "");
     const lastInvoiceDate = val(els.m_lastInvoiceDate)
@@ -2061,7 +2110,7 @@
     const check = (on) => on ? "☑" : "☐";
 
     const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
-<title>محضر مطابقة أرصدة العملاء ${formYear}م — ${esc(c.account)}</title>
+<title>محضر مطابقة أرصدة العملاء ${formYear}م ${c.account ? " — " + esc(c.account) : ""}</title>
 <style>
   @page { size: A4; margin: 12mm; }
   * { box-sizing: border-box; }
