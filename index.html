@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261217-9" />
+  <link rel="stylesheet" href="css/styles.css?v=20261217-10" />
 </head>
 <body>
   <div class="app-shell">
@@ -488,7 +488,7 @@
                 <div>
                   <p class="section-kicker">الطباعة الميدانية</p>
                   <h2>محضر مطابقة أرصدة العملاء</h2>
-                  <p class="muted">اطبع المحضر فارغًا للكتابة اليدوية، أو ابحث عن عميل واطبع محضره مملوءًا ببياناته الأساسية.</p>
+                  <p class="muted">اطبع المحضر فارغًا للكتابة اليدوية، أو ابحث عن عميل واطبع محضره مملوءًا ببياناته الأساسية، أو اطبع محاضر منطقة كاملة مرة واحدة قبل النزول الميداني.</p>
                 </div>
               </div>
             </div>
@@ -498,6 +498,18 @@
                 <input id="mahdarYear" type="number" inputmode="numeric" min="2020" max="2100" step="1" />
               </label>
               <button class="btn btn-secondary" type="button" id="printBlankMahdarBtn">طباعة محضر فارغ</button>
+            </div>
+            <div class="view-footer-actions">
+              <label class="field" style="max-width:220px">
+                <span>طباعة جماعية: المحافظة</span>
+                <select id="mahdarBulkSegment"><option value="">اختر المحافظة</option></select>
+              </label>
+              <label class="field" style="max-width:220px">
+                <span>المركز</span>
+                <select id="mahdarBulkChain"><option value="">كل مراكز المحافظة</option></select>
+              </label>
+              <button class="btn btn-primary" type="button" id="printBulkMahdarBtn" disabled>طباعة محاضر المنطقة</button>
+              <span id="mahdarBulkCount" class="muted" aria-live="polite"></span>
             </div>
             <form id="mahdarSearchForm" class="search-bar">
               <label class="field search-field">
@@ -817,8 +829,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261217-9"></script>
-  <script src="js/app.js?v=20261217-9"></script>
+  <script src="js/api.js?v=20261217-10"></script>
+  <script src="js/app.js?v=20261217-10"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>
