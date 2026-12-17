@@ -2254,6 +2254,22 @@
         .sort((a, b) => new Date(b.lastPaymentAt) - new Date(a.lastPaymentAt))[0] || {};
       items.sort((a, b) => new Date(b.date) - new Date(a.date));
     }
+    // مسحوبات ومتحصلات العميل من كل حركاته (الحسابين معًا عند الدمج):
+    // المسحوبات صافي المبيعات، والمتحصلات صافي التحصيل النقدي والشيكات.
+    // التاريخ بجانب المسحوبات أول تعامل بيع أو تحصيل، وبجانب المتحصلات
+    // آخر تعامل بيع أو تحصيل.
+    const trialAll = items.length ? computeTrialBalanceClient(items, null, null) : null;
+    const withdrawalsValue = val(els.m_withdrawalsValue)
+      || (trialAll ? num(trialAll.netSales) : "");
+    const collectionsValue = val(els.m_collectionsValue)
+      || (trialAll ? num(trialAll.netCollections) : "");
+    const dealItems = items.filter((i) =>
+      ["CUSI", "SCNV", "CUST", "CHEC"].includes(String(i.mvoucher || "").trim().toUpperCase()));
+    const dealDates = (dealItems.length ? dealItems : items)
+      .map((i) => new Date(i.date)).filter((d) => !Number.isNaN(d.getTime()))
+      .sort((a, b) => a - b);
+    const firstDealDate = dealDates.length ? formatDateTime(dealDates[0]) : "";
+    const lastDealDate = dealDates.length ? formatDateTime(dealDates[dealDates.length - 1]) : "";
     const lastInvoice = items.find((i) => String(i.mvoucher || "").toUpperCase() === "CUSI");
     const lastInvoiceValue = val(els.m_lastInvoiceValue) || (lastInvoice ? num(lastInvoice.amount) : "");
     const lastInvoiceDate = val(els.m_lastInvoiceDate)
@@ -2306,8 +2322,8 @@
 <div class="section">ثالثاً: بيانات خاصة بقسم مراجعة الحسابات عن العميل</div>
 <table>
   <tr><th>البيان</th><th>القيمة</th><th>الفترة</th><th>التاريخ</th></tr>
-  <tr><td class="label">قيمة مسحوبات العميل</td><td class="num">${num(val(els.m_withdrawalsValue))}</td><td>إلى تاريخ</td><td></td></tr>
-  <tr><td class="label">قيمة متحصلات العميل</td><td class="num">${num(val(els.m_collectionsValue))}</td><td>إلى تاريخ</td><td></td></tr>
+  <tr><td class="label">قيمة مسحوبات العميل</td><td class="num">${esc(withdrawalsValue)}</td><td>من تاريخ أول تعامل</td><td>${esc(firstDealDate)}</td></tr>
+  <tr><td class="label">قيمة متحصلات العميل</td><td class="num">${esc(collectionsValue)}</td><td>إلى تاريخ آخر تعامل</td><td>${esc(lastDealDate)}</td></tr>
   <tr><td class="label">استلام إذن قبض من المندوب</td>
       <td>${check(val(els.m_receivedReceiptFromRep) === "نعم")} نعم &nbsp; ${check(val(els.m_receivedReceiptFromRep) === "لا")} لا</td>
       <td class="label">استلام فاتورة سيستم</td>
