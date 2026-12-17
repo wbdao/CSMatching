@@ -167,6 +167,9 @@ function handleRequest_(method, e) {
       case "listMatches":
         result = listMatches_(req, user);
         break;
+      case "getReportPhoto":
+        result = getReportPhoto_(req, user);
+        break;
       case "dashboardMetrics":
         result = dashboardMetrics_(user);
         break;
@@ -1106,7 +1109,32 @@ function saveReportPhoto_(dataUrl, accountCode, matchId) {
     Utilities.base64Decode(match[2]), mime,
     `${accountCode}_${matchId}.${ext}`);
   const file = folder.createFile(blob);
-  return file.getUrl();
+  // Store only the file id. Access is through the app after a session
+  // and ownership check; no Drive link is ever exposed.
+  return file.getId();
+}
+
+
+function getReportPhoto_(req, user) {
+  const matchId = normalizeString_(req.matchId);
+  if (!matchId) throw httpError_("رقم السجل مطلوب.", 400);
+  const sheet = getOrCreateSheet_(CONFIG.MATCH_LOG_SHEET_NAME);
+  const rows = readSheetColumns_(sheet,
+    ["match_id", "performed_by_username", "report_photo_url"]);
+  const row = rows.find((r) => normalizeString_(r.match_id) === matchId);
+  if (!row || !normalizeString_(row.report_photo_url)) {
+    throw httpError_("لا توجد صورة محضر لهذا السجل.", 404);
+  }
+  const owner = normalizeString_(row.performed_by_username).toLowerCase();
+  if (!canViewAllMatches_(user) && owner !== String(user.username || "").toLowerCase()) {
+    throw httpError_("ليس لديك صلاحية عرض صورة هذا المحضر.", 403);
+  }
+  const file = DriveApp.getFileById(normalizeString_(row.report_photo_url));
+  const blob = file.getBlob();
+  return {
+    ok: true,
+    dataUrl: `data:${blob.getContentType()};base64,${Utilities.base64Encode(blob.getBytes())}`,
+  };
 }
 
 function saveMatch_(req, user) {
@@ -1250,7 +1278,7 @@ function saveMatch_(req, user) {
     matchId: rowObject.match_id,
     matchStatus: matchStatus,
     differenceAmount: differenceAmount,
-    reportPhotoUrl: rowObject.report_photo_url,
+    hasReportPhoto: !!rowObject.report_photo_url,
     message: "تم حفظ المطابقة بنجاح.",
   };
 }
@@ -1338,7 +1366,7 @@ function publicMatchRecord_(row) {
     systemBalanceEdited: parseBooleanLike_(row.system_balance_edited, false),
     systemBalanceEditReason: normalizeString_(row.system_balance_edit_reason),
     matchNotes: normalizeString_(row.match_notes),
-    reportPhotoUrl: normalizeString_(row.report_photo_url),
+    hasReportPhoto: !!normalizeString_(row.report_photo_url),
   };
 }
 

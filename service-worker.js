@@ -1,10 +1,10 @@
-const CACHE_NAME = "csmatching-v20261217-6";
+const CACHE_NAME = "csmatching-v20261217-7";
 const APP_SHELL = [
   "./",
   "./index.html",
-  "./css/styles.css?v=20261217-6",
-  "./js/api.js?v=20261217-6",
-  "./js/app.js?v=20261217-6",
+  "./css/styles.css?v=20261217-7",
+  "./js/api.js?v=20261217-7",
+  "./js/app.js?v=20261217-7",
   "./manifest.webmanifest",
   "./icons/icon.svg",
 ];
