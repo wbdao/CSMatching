@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261217-8" />
+  <link rel="stylesheet" href="css/styles.css?v=20261217-9" />
 </head>
 <body>
   <div class="app-shell">
@@ -255,6 +255,15 @@
               </div>
               <div id="selectedCustomerBadge" class="status-pill status-neutral">لم يتم اختيار عميل</div>
             </div>
+
+            <form id="customerSearchForm" class="search-bar">
+              <label class="field search-field">
+                <span class="sr-only">بحث عن عميل داخل صفحة بيانات العميل</span>
+                <input id="customerSearchInput" type="search" placeholder="ابحث عن العميل هنا: الكود / الاسم / الهاتف..." />
+              </label>
+              <button type="submit" class="btn btn-primary">بحث</button>
+            </form>
+            <div id="customerSearchResults" class="results-list"></div>
 
             <div class="customer-grid">
               <div class="info-item highlight balance-highlight"><span class="label">Balance · مديونية العميل بالسيستم</span><div id="c_balance" class="value">-</div></div>
@@ -808,8 +817,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261217-8"></script>
-  <script src="js/app.js?v=20261217-8"></script>
+  <script src="js/api.js?v=20261217-9"></script>
+  <script src="js/app.js?v=20261217-9"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>
