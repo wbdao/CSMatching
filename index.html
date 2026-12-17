@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261217-1" />
+  <link rel="stylesheet" href="css/styles.css?v=20261217-2" />
 </head>
 <body>
   <div class="app-shell">
@@ -41,6 +41,10 @@
         <a href="#match" class="nav-link" data-view-link="match">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="8" y="2" width="8" height="4" rx="1"/><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><path d="m9 14 2 2 4-4"/></svg>
           <span>نموذج المطابقة</span>
+        </a>
+        <a href="#mahdar" class="nav-link" data-view-link="mahdar">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg>
+          <span>محضر المطابقة</span>
         </a>
         <a href="#worklist" class="nav-link" data-view-link="worklist">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 6h9M12 12h9M12 18h9"/><path d="m3 6 1.5 1.5L7 5"/><path d="m3 12 1.5 1.5L7 11"/><path d="m3 18 1.5 1.5L7 17"/></svg>
@@ -448,6 +452,31 @@
 
 
 
+                    <section id="mahdarSection" class="card dashboard-card app-view hidden" data-view-section="mahdar">
+            <div class="section-head">
+              <div class="section-title-wrap">
+                <span class="section-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M6 9V3h12v6"/><path d="M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2"/><rect x="6" y="14" width="12" height="8" rx="1"/></svg></span>
+                <div>
+                  <p class="section-kicker">الطباعة الميدانية</p>
+                  <h2>محضر مطابقة أرصدة العملاء</h2>
+                  <p class="muted">اطبع المحضر فارغًا للكتابة اليدوية، أو ابحث عن عميل واطبع محضره مملوءًا ببياناته الأساسية.</p>
+                </div>
+              </div>
+            </div>
+            <div class="view-footer-actions">
+              <button class="btn btn-secondary" type="button" id="printBlankMahdarBtn">طباعة محضر فارغ</button>
+            </div>
+            <form id="mahdarSearchForm" class="search-bar">
+              <label class="field search-field">
+                <span class="sr-only">بحث عن عميل لطباعة محضره</span>
+                <input id="mahdarSearchInput" type="search" placeholder="اكتب كود العميل / الاسم / الهاتف لطباعة محضره..." />
+              </label>
+              <button type="submit" class="btn btn-primary">بحث</button>
+            </form>
+            <div id="mahdarSearchMessage" class="message" aria-live="polite"></div>
+            <div id="mahdarResults" class="results-list"></div>
+          </section>
+
           <section id="worklistSection" class="card dashboard-card app-view hidden" data-view-section="worklist">
             <div class="section-head">
               <div class="section-title-wrap">
@@ -755,8 +784,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261217-1"></script>
-  <script src="js/app.js?v=20261217-1"></script>
+  <script src="js/api.js?v=20261217-2"></script>
+  <script src="js/app.js?v=20261217-2"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>
