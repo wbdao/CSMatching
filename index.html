@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261216-20" />
+  <link rel="stylesheet" href="css/styles.css?v=20261217-1" />
 </head>
 <body>
   <div class="app-shell">
@@ -285,6 +285,7 @@
             <div class="view-footer-actions">
               <button class="btn btn-secondary" type="button" data-go-view="search">بحث عن عميل آخر</button>
               <a id="whatsappCustomerBtn" class="btn btn-secondary hidden" href="#" target="_blank" rel="noopener">مراسلة واتساب</a>
+              <button class="btn btn-secondary" type="button" id="printMahdarBtn">طباعة محضر المطابقة</button>
               <button class="btn btn-primary" type="button" data-go-view="match">الانتقال إلى نموذج المطابقة</button>
             </div>
           </section>
@@ -438,6 +439,7 @@
 
               <div class="form-actions full-width sticky-actions">
                 <button type="button" id="resetMatchBtn" class="btn btn-secondary">تفريغ النموذج</button>
+                <button type="button" id="printMahdarBtn2" class="btn btn-secondary">طباعة محضر المطابقة</button>
                 <button type="submit" id="saveMatchBtn" class="btn btn-primary">حفظ المطابقة</button>
               </div>
             </form>
@@ -753,8 +755,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261216-20"></script>
-  <script src="js/app.js?v=20261216-20"></script>
+  <script src="js/api.js?v=20261217-1"></script>
+  <script src="js/app.js?v=20261217-1"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>

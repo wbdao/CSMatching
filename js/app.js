@@ -259,6 +259,8 @@
       saveMatchDraft();
     });
     els.captureLocationBtn.addEventListener("click", captureVisitLocation);
+    document.getElementById("printMahdarBtn")?.addEventListener("click", printMatchReport);
+    document.getElementById("printMahdarBtn2")?.addEventListener("click", printMatchReport);
     els.installAppBtn.addEventListener("click", installApp);
     els.clearLocalDataBtn?.addEventListener("click", onClearLocalDataClick);
     window.addEventListener("online", updateConnectionStatus);
@@ -2005,6 +2007,163 @@
     modal.classList.remove("hidden");
   }
 
+
+  // محضر مطابقة أرصدة العملاء: نموذج قابل للطباعة بنفس شكل الورقة،
+  // مملوء بالبيانات الأساسية المتاحة وباقي الخانات فارغة للكتابة اليدوية.
+  function printMatchReport() {
+    const c = state.selectedCustomer;
+    if (!c || !c.account) {
+      alert("اختر عميلًا أولًا لطباعة محضر المطابقة.");
+      return;
+    }
+    const val = (el) => (el && el.value ? String(el.value).trim() : "");
+    const num = (v) => {
+      const n = parseNum(v);
+      return n === null ? "" : formatNumber(n);
+    };
+    const esc = escapeHtml;
+    const now = new Date();
+    const matchDate = els.m_matchDate && els.m_matchDate.value
+      ? new Date(els.m_matchDate.value) : now;
+    const dayName = matchDate.toLocaleDateString("ar-EG", { weekday: "long" });
+    const dateText = matchDate.toLocaleDateString("en-GB");
+    // نموذج السنة الجديدة يبدأ تجهيزه في ديسمبر.
+    const formYear = matchDate.getFullYear() + (matchDate.getMonth() === 11 ? 1 : 0);
+
+    const systemBalance = parseNum(val(els.m_systemBalance)) ?? parseNum(c.balance);
+    const booksBalance = parseNum(val(els.m_customerBooksBalance));
+    const diff = systemBalance !== null && booksBalance !== null
+      ? roundTo(systemBalance - booksBalance, 2) : null;
+    const status = diff === null ? "" : (diff > -1 && diff < 1 ? "مطابق" : "غير مطابق");
+
+    // حساب منزلي أم كهرباء من اسم العميل/مجموعته إن ظهر، وإلا الإجمالي فقط.
+    const typeText = `${c.name || ""} ${c.unifiedName || ""} ${c.customerGroup || ""}`;
+    const isElectric = typeText.includes("كهرباء");
+    const isHome = typeText.includes("منزلي");
+    const col = (amount, kind) => {
+      if (amount === null || amount === undefined) return "";
+      if (kind === "total") return num(amount);
+      if (kind === "electric") return isElectric ? num(amount) : "";
+      return isHome ? num(amount) : "";
+    };
+
+    const sum = state.customerMovementSummary || {};
+    const items = Array.isArray(state.customerMovements) ? state.customerMovements : [];
+    const lastInvoice = items.find((i) => String(i.mvoucher || "").toUpperCase() === "CUSI");
+    const lastInvoiceValue = val(els.m_lastInvoiceValue) || (lastInvoice ? num(lastInvoice.amount) : "");
+    const lastInvoiceDate = val(els.m_lastInvoiceDate)
+      || (lastInvoice ? formatDateTime(lastInvoice.date) : "");
+    const lastPaymentDate = sum.lastPaymentAt ? formatDateTime(sum.lastPaymentAt) : "";
+    const lastPaymentValue = sum.lastPaymentAmount !== undefined && sum.lastPaymentAmount !== ""
+      ? num(Math.abs(parseNum(sum.lastPaymentAmount) || 0)) : "";
+    const address = [c.companyChain, c.segment].filter(Boolean).join(" - ");
+    const performer = state.session?.user?.displayName || state.session?.user?.username || "";
+    const check = (on) => on ? "☑" : "☐";
+
+    const html = `<!DOCTYPE html><html lang="ar" dir="rtl"><head><meta charset="utf-8">
+<title>محضر مطابقة أرصدة العملاء ${formYear}م — ${esc(c.account)}</title>
+<style>
+  @page { size: A4; margin: 12mm; }
+  * { box-sizing: border-box; }
+  body { font-family: "Segoe UI", Tahoma, Arial, sans-serif; color: #16283c; margin: 0; font-size: 13px; }
+  .head { display: flex; justify-content: space-between; align-items: flex-start; }
+  h1 { font-size: 22px; margin: 0 0 8px; }
+  .dept { border: 1.5px solid #16283c; padding: 4px 14px; font-weight: 700; }
+  .intro { border: 1.5px solid #16283c; border-inline-start: 6px solid #16283c; padding: 10px 14px; line-height: 2.1; margin-bottom: 10px; }
+  .fill { border-bottom: 1px dotted #555; padding: 0 6px; font-weight: 700; }
+  .section { background: #dfe8f2; border: 1.5px solid #16283c; border-inline-start: 6px solid #16283c;
+             padding: 5px 12px; font-weight: 800; margin: 12px 0 0; }
+  table { width: 100%; border-collapse: collapse; }
+  td, th { border: 1px solid #7d93ad; padding: 6px 10px; min-height: 26px; }
+  th { background: #eef3f9; }
+  .label { background: #eef3f9; font-weight: 700; white-space: nowrap; }
+  .num { text-align: center; direction: ltr; font-weight: 700; }
+  .tall td { height: 44px; vertical-align: top; }
+  .sign td { height: 74px; vertical-align: bottom; }
+  .foot { display: flex; justify-content: space-between; color: #5a718c; font-size: 11px; margin-top: 26px; }
+  @media print { .no-print { display: none; } }
+  .no-print { text-align: center; margin: 14px; }
+  .no-print button { font-size: 16px; padding: 10px 34px; cursor: pointer; }
+</style></head><body>
+<div class="no-print"><button onclick="window.print()">طباعة المحضر</button></div>
+<div class="head"><h1>مطابقة أرصدة العملاء ${formYear}م</h1><div class="dept">قسم الحسابات / مراجعة الحسابات</div></div>
+<div class="intro">
+  إنه في يوم <span class="fill">${esc(dayName)}</span> الموافق <span class="fill">${esc(dateText)}</span>
+  تمت الزيارة الميدانية للسيد العميل <span class="fill">${esc(c.name || "")}</span> / كود العميل <span class="fill">${esc(c.account)}</span><br>
+  العنوان الحالي / <span class="fill">${esc(val(els.m_currentAddress) || address)}</span>
+  &nbsp;|&nbsp; العنوان الصحيح / <span class="fill">${esc(val(els.m_correctAddress))}</span>
+</div>
+
+<div class="section">أولاً: بيانات المطابقة والأرصدة (حساب المنزلي وحساب الكهرباء)</div>
+<table>
+  <tr><th>البيان</th><th>حساب المنزلي</th><th>حساب الكهرباء</th><th>الإجمالي الكلي</th></tr>
+  <tr><td class="label">رصيد مديونية العميل بالسيستم</td>
+      <td class="num">${col(systemBalance, "home")}</td><td class="num">${col(systemBalance, "electric")}</td><td class="num">${col(systemBalance, "total")}</td></tr>
+  <tr><td class="label">رصيد الشركة لدى دفاتر العميل</td>
+      <td class="num">${col(booksBalance, "home")}</td><td class="num">${col(booksBalance, "electric")}</td><td class="num">${col(booksBalance, "total")}</td></tr>
+  <tr><td class="label">الفرق بين رصيد العميل ورصيد السيستم</td>
+      <td class="num">${col(diff, "home")}</td><td class="num">${col(diff, "electric")}</td><td class="num">${col(diff, "total")}</td></tr>
+  <tr><td class="label">حالة المطابقة</td>
+      <td colspan="3">${check(status === "مطابق")} مطابق &nbsp;&nbsp; ${check(status === "غير مطابق")} غير مطابق (يوجد فرق) &nbsp;&nbsp; ☐ تحت المراجعة</td></tr>
+  <tr class="tall"><td class="label">ملاحظات العميل</td><td colspan="3">${esc(val(els.m_customerNotes))}</td></tr>
+  <tr class="tall"><td class="label">مشاكل خاصة بالعميل</td><td colspan="3">${esc(val(els.m_customerIssues))}</td></tr>
+</table>
+
+<div class="section">ثانياً: بيانات الائتمان والضمانات والفواتير</div>
+<table>
+  <tr><th>البند</th><th>البيان / القيمة</th><th>البند</th><th>البيان / القيمة</th><th>البند</th><th>البيان / القيمة</th></tr>
+  <tr><td class="label">الحد الائتماني</td><td class="num">${num(c.creditLimit)}</td>
+      <td class="label">قيمة الضمان</td><td class="num">${num(c.eligibleCreditLimit)}</td>
+      <td class="label">مساحة المعرض</td><td></td></tr>
+  <tr><td class="label">وصف الضمان</td><td colspan="5">${esc(val(els.m_guaranteeDescription))}</td></tr>
+  <tr><td class="label">قيمة آخر فاتورة</td><td class="num">${esc(lastInvoiceValue)}</td>
+      <td class="label">تاريخها</td><td>${esc(lastInvoiceDate)}</td>
+      <td class="label">قيمة آخر دفعة</td><td class="num">${esc(lastPaymentValue)}</td></tr>
+  <tr><td class="label">تاريخ آخر دفعة</td><td>${esc(lastPaymentDate)}</td>
+      <td class="label" colspan="2">أرقام واتس المعرض للمتابعة</td>
+      <td colspan="2">${esc(val(els.m_whatsappNumbers) || c.telephone || "")}</td></tr>
+</table>
+
+<div class="section">ثالثاً: بيانات خاصة بقسم مراجعة الحسابات عن العميل</div>
+<table>
+  <tr><th>البيان</th><th>القيمة</th><th>الفترة</th><th>التاريخ</th></tr>
+  <tr><td class="label">قيمة مسحوبات العميل</td><td class="num">${num(val(els.m_withdrawalsValue))}</td><td>إلى تاريخ</td><td></td></tr>
+  <tr><td class="label">قيمة متحصلات العميل</td><td class="num">${num(val(els.m_collectionsValue))}</td><td>إلى تاريخ</td><td></td></tr>
+  <tr><td class="label">استلام إذن قبض من المندوب</td>
+      <td>${check(val(els.m_receivedReceiptFromRep) === "نعم")} نعم &nbsp; ${check(val(els.m_receivedReceiptFromRep) === "لا")} لا</td>
+      <td class="label">استلام فاتورة سيستم</td>
+      <td>${check(val(els.m_receivedSystemInvoiceFromRep) === "نعم")} نعم &nbsp; ${check(val(els.m_receivedSystemInvoiceFromRep) === "لا")} لا</td></tr>
+  <tr class="tall"><td class="label">ملاحظات قسم المراجعة</td><td colspan="3"></td></tr>
+</table>
+
+<div class="section">رابعاً: بيانات المحاسب والعنوان التفصيلي</div>
+<table>
+  <tr class="tall"><td class="label" style="width:26%">ملاحظات المحاسب</td><td>${esc(val(els.m_matchNotes))}</td></tr>
+  <tr class="tall"><td class="label">عنوان تفصيلي وعلامة مميزة</td><td>${esc(address)}</td></tr>
+</table>
+
+<table style="margin-top:14px">
+  <tr><th>توقيع القائم بالزيارة والمطابقة</th><th>توقيع وختم السيد العميل</th><th>اعتماد قسم مراجعة الحسابات</th></tr>
+  <tr class="sign">
+    <td>الاسم: <span class="fill">${esc(performer)}</span> &nbsp; التوقيع: ................</td>
+    <td>الاسم: <span class="fill">${esc(c.name || "")}</span> &nbsp; الختم/التوقيع: ................</td>
+    <td>المراجع: ................ &nbsp; التاريخ: ....../....../${formYear}</td>
+  </tr>
+</table>
+<div class="foot"><span>نموذج مطابقة أرصدة العملاء ${formYear}م — قسم الحسابات</span><span>صفحة 1 من 1</span></div>
+<script>window.addEventListener("load", () => setTimeout(() => window.print(), 350));<\/script>
+</body></html>`;
+
+    const win = window.open("", "_blank");
+    if (!win) {
+      alert("المتصفح منع فتح نافذة الطباعة. اسمح بالنوافذ المنبثقة لهذا الموقع وحاول تاني.");
+      return;
+    }
+    win.document.open();
+    win.document.write(html);
+    win.document.close();
+  }
+
   function renderCustomerMovements(summary, items) {
     const sum = summary || {};
     const days = sum.lastPaymentAt
@@ -2018,6 +2177,7 @@
       <span>عدد الدفعات: ${escapeHtml(sum.paymentCount ?? 0)}</span>
       ${sum.chequeReturns ? `<span class="cheque-alert">تنبيه: شيكات مرتدة ${escapeHtml(sum.chequeReturns)}</span>` : ""}`;
     state.customerMovements = items;
+    state.customerMovementSummary = sum;
     renderTrialBalance(computeTrialBalanceClient(
       items, els.trialFromDate.value, els.trialToDate.value));
   }
