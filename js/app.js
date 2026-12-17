@@ -2192,6 +2192,34 @@
 
   // محضر مطابقة أرصدة العملاء: نموذج قابل للطباعة بنفس شكل الورقة،
   // مملوء بالبيانات الأساسية المتاحة وباقي الخانات فارغة للكتابة اليدوية.
+
+  // معظم العملاء لهم حساب منزلي وحساب كهرباء، والاسم الموحد في قاعدة
+  // العملاء يجمعهما. نوع الحساب من مجموعة العميل: Wsagent-H منزلي
+  // وWsagent-E كهرباء، أو من الاسم إن ظهرت الكلمة.
+  function mahdarAccountType(c) {
+    const group = String(c?.customerGroup || "");
+    const name = String(c?.name || "");
+    if (/-E$/i.test(group) || name.includes("كهربا")) return "electric";
+    if (/-H$/i.test(group) || name.includes("منزلي")) return "home";
+    return "other";
+  }
+
+  // حسابات نفس العميل بالاسم الموحد، بشرط أن تكون حسابًا منزليًا واحدًا
+  // وحساب كهرباء واحدًا على الأكثر، حتى لا تندمج فروع السلاسل الكبيرة
+  // (مثل التوحيد والنور) التي تشترك في اسم موحد واحد.
+  function mahdarSiblingAccounts(c) {
+    if (!c || !c.account) return [];
+    const unified = String(c.unifiedName || "").trim();
+    if (!unified || !Array.isArray(state.customerIndex)) return [c];
+    const group = state.customerIndex.filter(
+      (x) => String(x.unifiedName || "").trim() === unified);
+    const home = group.filter((x) => mahdarAccountType(x) === "home");
+    const electric = group.filter((x) => mahdarAccountType(x) === "electric");
+    if (group.length > 4 || home.length > 1 || electric.length > 1
+      || home.length + electric.length < 2) return [c];
+    return [...home, ...electric];
+  }
+
   async function buildMahdarSheet(customerOverride, blank, forceBasic) {
     const c = blank ? {} : (customerOverride || state.selectedCustomer);
     if (!blank && (!c || !c.account)) {
@@ -2217,34 +2245,64 @@
       ? savedYear
       : matchDate.getFullYear() + (matchDate.getMonth() === 11 ? 1 : 0);
 
-    const systemBalance = parseNum(val(els.m_systemBalance)) ?? parseNum(c.balance);
-    const booksBalance = parseNum(val(els.m_customerBooksBalance));
-    const diff = systemBalance !== null && booksBalance !== null
-      ? roundTo(systemBalance - booksBalance, 2) : null;
-    const status = diff === null ? "" : (diff > -1 && diff < 1 ? "مطابق" : "غير مطابق");
-
-    // حساب منزلي أم كهرباء من اسم العميل/مجموعته إن ظهر، وإلا الإجمالي فقط.
-    const typeText = `${c.name || ""} ${c.unifiedName || ""} ${c.customerGroup || ""}`;
-    const isElectric = typeText.includes("كهرباء");
-    const isHome = typeText.includes("منزلي");
-    const col = (amount, kind) => {
-      if (amount === null || amount === undefined) return "";
-      if (kind === "total") return num(amount);
-      if (kind === "electric") return isElectric ? num(amount) : "";
-      return isHome ? num(amount) : "";
+    // دمج حسابي المنزلي والكهرباء لنفس العميل بالاسم الموحد في محضر واحد.
+    const accounts = blank ? [] : mahdarSiblingAccounts(c);
+    const merged = accounts.length > 1;
+    const homeAccount = accounts.find((x) => mahdarAccountType(x) === "home");
+    const electricAccount = accounts.find((x) => mahdarAccountType(x) === "electric");
+    const selectedType = mahdarAccountType(c);
+    const formSystem = parseNum(val(els.m_systemBalance));
+    const balanceOf = (account) => {
+      if (!account) return null;
+      if (!merged && formSystem !== null) return formSystem;
+      return parseNum(account.balance);
     };
+    const homeBalance = balanceOf(homeAccount);
+    const electricBalance = balanceOf(electricAccount);
+    const otherBalance = !homeAccount && !electricAccount && !blank
+      ? (formSystem ?? parseNum(c.balance)) : null;
+    const systemTotal = blank ? null
+      : [homeBalance, electricBalance, otherBalance]
+        .filter((n) => n !== null).reduce((a, b) => a + b, 0);
+    const booksBalance = parseNum(val(els.m_customerBooksBalance));
+    const selectedSystem = selectedType === "home" ? homeBalance
+      : selectedType === "electric" ? electricBalance : otherBalance;
+    const diff = selectedSystem !== null && booksBalance !== null
+      ? roundTo(selectedSystem - booksBalance, 2) : null;
+    const status = diff === null ? "" : (diff > -1 && diff < 1 ? "مطابق" : "غير مطابق");
+    const col = (amount) => amount === null || amount === undefined ? "" : num(amount);
+    const booksCol = (kind) => booksBalance === null ? ""
+      : (!merged || kind === selectedType) ? num(booksBalance) : "";
+    const diffCol = (kind) => diff === null ? ""
+      : (!merged || kind === selectedType) ? num(diff) : "";
+    const displayName = merged && c.unifiedName ? c.unifiedName : (c.name || "");
+    const displayCodes = merged
+      ? accounts.map((x) => `${mahdarAccountType(x) === "home" ? "منزلي" : "كهرباء"} ${x.account}`).join(" / ")
+      : (c.account || "");
+    const creditTotal = accounts.length
+      ? accounts.reduce((a, x) => a + (parseNum(x.creditLimit) || 0), 0) : null;
+    const guaranteeTotal = accounts.length
+      ? accounts.reduce((a, x) => a + (parseNum(x.eligibleCreditLimit) || 0), 0) : null;
 
     let sum = {};
     let items = [];
     if (!blank) {
-      if (useForm) {
-        sum = state.customerMovementSummary || {};
-        items = Array.isArray(state.customerMovements) ? state.customerMovements : [];
-      } else {
-        const cached = await idbGetMovements(c.account);
-        sum = cached?.summary || {};
-        items = cached?.items || [];
+      // آخر فاتورة وآخر دفعة عبر حسابي المنزلي والكهرباء معًا.
+      const summaries = [];
+      for (const account of accounts) {
+        if (useForm && String(account.account).toLowerCase()
+          === String(state.selectedCustomer?.account || "").toLowerCase()) {
+          summaries.push(state.customerMovementSummary || {});
+          items.push(...(Array.isArray(state.customerMovements) ? state.customerMovements : []));
+        } else {
+          const cached = await idbGetMovements(account.account);
+          summaries.push(cached?.summary || {});
+          items.push(...(cached?.items || []));
+        }
       }
+      sum = summaries.filter((s) => s.lastPaymentAt)
+        .sort((a, b) => new Date(b.lastPaymentAt) - new Date(a.lastPaymentAt))[0] || {};
+      items.sort((a, b) => new Date(b.date) - new Date(a.date));
     }
     const lastInvoice = items.find((i) => String(i.mvoucher || "").toUpperCase() === "CUSI");
     const lastInvoiceValue = val(els.m_lastInvoiceValue) || (lastInvoice ? num(lastInvoice.amount) : "");
@@ -2260,7 +2318,7 @@
     const sheet = `<div class="sheet"><div class="head"><h1>مطابقة أرصدة العملاء ${formYear}م</h1><div class="dept">قسم الحسابات / مراجعة الحسابات</div></div>
 <div class="intro">
   إنه في يوم <span class="fill">${esc(dayName)}</span> الموافق <span class="fill">${esc(dateText)}</span>
-  تمت الزيارة الميدانية للسيد العميل <span class="fill">${esc(c.name || "")}</span> / كود العميل <span class="fill">${esc(c.account)}</span><br>
+  تمت الزيارة الميدانية للسيد العميل <span class="fill">${esc(displayName)}</span> / كود العميل <span class="fill">${esc(displayCodes)}</span><br>
   العنوان الحالي / <span class="fill">${esc(val(els.m_currentAddress) || address)}</span>
   &nbsp;|&nbsp; العنوان الصحيح / <span class="fill">${esc(val(els.m_correctAddress))}</span>
 </div>
@@ -2269,11 +2327,11 @@
 <table>
   <tr><th>البيان</th><th>حساب المنزلي</th><th>حساب الكهرباء</th><th>الإجمالي الكلي</th></tr>
   <tr><td class="label">رصيد مديونية العميل بالسيستم</td>
-      <td class="num">${col(systemBalance, "home")}</td><td class="num">${col(systemBalance, "electric")}</td><td class="num">${col(systemBalance, "total")}</td></tr>
+      <td class="num">${col(homeBalance)}</td><td class="num">${col(electricBalance)}</td><td class="num">${col(systemTotal)}</td></tr>
   <tr><td class="label">رصيد الشركة لدى دفاتر العميل</td>
-      <td class="num">${col(booksBalance, "home")}</td><td class="num">${col(booksBalance, "electric")}</td><td class="num">${col(booksBalance, "total")}</td></tr>
+      <td class="num">${booksCol("home")}</td><td class="num">${booksCol("electric")}</td><td class="num">${merged ? "" : booksCol("total")}</td></tr>
   <tr><td class="label">الفرق بين رصيد العميل ورصيد السيستم</td>
-      <td class="num">${col(diff, "home")}</td><td class="num">${col(diff, "electric")}</td><td class="num">${col(diff, "total")}</td></tr>
+      <td class="num">${diffCol("home")}</td><td class="num">${diffCol("electric")}</td><td class="num">${merged ? "" : diffCol("total")}</td></tr>
   <tr><td class="label">حالة المطابقة</td>
       <td colspan="3">${check(status === "مطابق")} مطابق &nbsp;&nbsp; ${check(status === "غير مطابق")} غير مطابق (يوجد فرق) &nbsp;&nbsp; ☐ تحت المراجعة</td></tr>
   <tr class="tall"><td class="label">ملاحظات العميل</td><td colspan="3">${esc(val(els.m_customerNotes))}</td></tr>
@@ -2283,8 +2341,8 @@
 <div class="section">ثانياً: بيانات الائتمان والضمانات والفواتير</div>
 <table>
   <tr><th>البند</th><th>البيان / القيمة</th><th>البند</th><th>البيان / القيمة</th><th>البند</th><th>البيان / القيمة</th></tr>
-  <tr><td class="label">الحد الائتماني</td><td class="num">${num(c.creditLimit)}</td>
-      <td class="label">قيمة الضمان</td><td class="num">${num(c.eligibleCreditLimit)}</td>
+  <tr><td class="label">الحد الائتماني</td><td class="num">${num(creditTotal)}</td>
+      <td class="label">قيمة الضمان</td><td class="num">${num(guaranteeTotal)}</td>
       <td class="label">مساحة المعرض</td><td></td></tr>
   <tr><td class="label">وصف الضمان</td><td colspan="5">${esc(val(els.m_guaranteeDescription))}</td></tr>
   <tr><td class="label">قيمة آخر فاتورة</td><td class="num">${esc(lastInvoiceValue)}</td>
@@ -2317,7 +2375,7 @@
   <tr><th>توقيع القائم بالزيارة والمطابقة</th><th>توقيع وختم السيد العميل</th><th>اعتماد قسم مراجعة الحسابات</th></tr>
   <tr class="sign">
     <td>الاسم: <span class="fill">${esc(performer)}</span> &nbsp; التوقيع: ................</td>
-    <td>الاسم: <span class="fill">${esc(c.name || "")}</span> &nbsp; الختم/التوقيع: ................</td>
+    <td>الاسم: <span class="fill">${esc(displayName)}</span> &nbsp; الختم/التوقيع: ................</td>
     <td>المراجع: ................ &nbsp; التاريخ: ....../....../${formYear}</td>
   </tr>
 </table>
@@ -2394,11 +2452,21 @@ window.addEventListener("load", () => {
     const segment = document.getElementById("mahdarBulkSegment")?.value || "";
     const chain = document.getElementById("mahdarBulkChain")?.value || "";
     if (!segment) return [];
-    return (state.customerIndex || [])
+    const filtered = (state.customerIndex || [])
       .filter((c) => String(c.segment || "") === segment
         && (!chain || String(c.companyChain || "") === chain))
       .sort((a, b) => String(a.companyChain || "").localeCompare(String(b.companyChain || ""), "ar")
-        || String(a.name || "").localeCompare(String(b.name || ""), "ar"));
+        || String(a.unifiedName || a.name || "").localeCompare(String(b.unifiedName || b.name || ""), "ar"));
+    // العميل صاحب حسابي منزلي وكهرباء بالاسم الموحد يطبع مرة واحدة مدمجًا.
+    const seen = new Set();
+    return filtered.filter((c) => {
+      const siblings = mahdarSiblingAccounts(c);
+      if (siblings.length < 2) return true;
+      const key = String(c.unifiedName || "").trim();
+      if (seen.has(key)) return false;
+      seen.add(key);
+      return true;
+    });
   }
 
   function populateMahdarBulkFilters() {
@@ -2434,7 +2502,7 @@ window.addEventListener("load", () => {
     }
     const count = mahdarBulkCustomers().length;
     countEl.textContent = count
-      ? `${count} عميل في الاختيار الحالي، كل عميل في ورقة واحدة.`
+      ? `${count} محضر في الاختيار الحالي، كل عميل في ورقة واحدة (المنزلي والكهرباء مدمجان بالاسم الموحد).`
       : "اختر المحافظة عشان يظهر عدد العملاء.";
     btn.disabled = !count;
   }
