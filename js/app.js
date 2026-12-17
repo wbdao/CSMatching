@@ -915,6 +915,7 @@
     if (nextView === "overview" && state.session?.token) loadDashboardMetrics(false);
     if (nextView === "search") els.searchInput.focus();
     if (nextView === "mahdar") document.getElementById("mahdarSearchInput")?.focus();
+    if (nextView === "match") updateMatchCustomerBanner();
   }
 
   function isCurrentUserAdmin() {
@@ -2393,12 +2394,34 @@ window.addEventListener("load", () => {
     els.c_idNumber.textContent = displayValue(c.idNumber);
     updateWhatsappCustomerLink(c);
 
+    updateMatchCustomerBanner();
     if (customer && c.account) {
       els.selectedCustomerBadge.textContent = `عميل محدد: ${c.account}`;
       els.selectedCustomerBadge.className = "status-pill status-ok";
     } else {
       els.selectedCustomerBadge.textContent = "لم يتم اختيار عميل";
       els.selectedCustomerBadge.className = "status-pill status-neutral";
+    }
+  }
+
+
+  function updateMatchCustomerBanner() {
+    const banner = document.getElementById("matchCustomerBanner");
+    if (!banner) return;
+    const c = state.selectedCustomer;
+    if (c && c.account) {
+      banner.className = "message success";
+      banner.textContent = `العميل الحالي: ${c.name || "-"} (${c.account})`
+        + `${c.companyChain || c.segment ? ` · ${[c.companyChain, c.segment].filter(Boolean).join(" - ")}` : ""}`
+        + ` · مديونية السيستم: ${formatNumber(c.balance)}`;
+      // Make sure the form carries this customer's system balance.
+      if (!els.m_systemBalance.value) {
+        els.m_systemBalance.value = toNumberInputValue(c.balance);
+        updateCalculatedFields();
+      }
+    } else {
+      banner.className = "message warn";
+      banner.textContent = "لم يتم اختيار عميل بعد. ابحث عن عميل واختره أولًا، وسيظهر هنا تلقائيًا.";
     }
   }
 
