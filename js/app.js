@@ -233,6 +233,12 @@
     document.getElementById("trialModal")?.addEventListener("click", (e) => {
       if (e.target.id === "trialModal") e.target.classList.add("hidden");
     });
+    document.getElementById("photoModalClose")?.addEventListener("click", () => {
+      document.getElementById("photoModal")?.classList.add("hidden");
+    });
+    document.getElementById("photoModal")?.addEventListener("click", (e) => {
+      if (e.target.id === "photoModal") e.target.classList.add("hidden");
+    });
     els.trialApplyBtn.addEventListener("click", () => {
       // Display only: recompute from movements already loaded in the
       // frontend. Never call the API from this button.
@@ -1671,7 +1677,7 @@
             </div>
             ${item.systemBalanceEdited ? `<p class="history-notes"><strong>تم تعديل مديونية النظام:</strong> ${escapeHtml(item.systemBalanceEditReason || "-")}</p>` : ""}
             ${item.matchNotes ? `<p class="history-notes"><strong>ملاحظات المطابقة:</strong> ${escapeHtml(item.matchNotes)}</p>` : ""}
-            ${item.reportPhotoUrl ? `<p class="history-notes"><a href="${escapeAttr(item.reportPhotoUrl)}" target="_blank" rel="noopener">عرض صورة المحضر الموقّع</a></p>` : ""}
+            ${item.hasReportPhoto ? `<p class="history-notes"><button type="button" class="btn btn-secondary btn-small" data-report-photo="${escapeAttr(item.matchId || "")}">عرض صورة المحضر الموقّع</button></p>` : ""}
           </article>
         `;
       }).join("");
@@ -1680,6 +1686,9 @@
     const from = state.historyTotal ? state.historyOffset + 1 : 0;
     const to = Math.min(state.historyOffset + items.length, state.historyTotal);
     els.historyPageInfo.textContent = `${from}–${to} من ${state.historyTotal}`;
+    els.historyList.querySelectorAll("[data-report-photo]").forEach((btn) => {
+      btn.addEventListener("click", () => openReportPhoto(btn.getAttribute("data-report-photo")));
+    });
     els.historyPrevBtn.disabled = state.historyOffset <= 0;
     els.historyNextBtn.disabled = to >= state.historyTotal;
   }
@@ -2079,6 +2088,25 @@
       img.onerror = () => { URL.revokeObjectURL(url); reject(new Error("bad image")); };
       img.src = url;
     });
+  }
+
+
+  // Photo access is only through the app: the server checks the session
+  // and record ownership, then returns the image itself. No Drive link.
+  async function openReportPhoto(matchId) {
+    if (!matchId) return;
+    const modal = document.getElementById("photoModal");
+    const img = document.getElementById("photoModalImg");
+    if (!modal || !img) return;
+    img.removeAttribute("src");
+    modal.classList.remove("hidden");
+    try {
+      const res = await api.getReportPhoto(matchId);
+      img.src = res.dataUrl || "";
+    } catch (err) {
+      modal.classList.add("hidden");
+      alert(err?.message || "تعذر تحميل صورة المحضر.");
+    }
   }
 
   function renderMahdarResults() {

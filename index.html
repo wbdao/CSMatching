@@ -10,7 +10,7 @@
   <link rel="manifest" href="manifest.webmanifest" />
   <link rel="icon" href="icons/icon.svg" />
   <link rel="apple-touch-icon" href="icons/icon.svg" />
-  <link rel="stylesheet" href="css/styles.css?v=20261217-6" />
+  <link rel="stylesheet" href="css/styles.css?v=20261217-7" />
 </head>
 <body>
   <div class="app-shell">
@@ -799,8 +799,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261217-6"></script>
-  <script src="js/app.js?v=20261217-6"></script>
+  <script src="js/api.js?v=20261217-7"></script>
+  <script src="js/app.js?v=20261217-7"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>
@@ -812,6 +812,17 @@
         <button type="button" id="trialModalClose" class="btn btn-secondary btn-small">إغلاق</button>
       </div>
       <div id="trialModalBody" class="trial-modal-body"></div>
+    </div>
+  </div>
+  <div id="photoModal" class="trial-modal hidden" role="dialog" aria-modal="true">
+    <div class="trial-modal-card">
+      <div class="trial-modal-head">
+        <strong>صورة المحضر الموقّع</strong>
+        <button type="button" id="photoModalClose" class="btn btn-secondary btn-small">إغلاق</button>
+      </div>
+      <div class="trial-modal-body" style="text-align:center">
+        <img id="photoModalImg" alt="صورة المحضر الموقّع" style="max-width:100%;border-radius:10px" />
+      </div>
     </div>
   </div>
 </body>

@@ -150,6 +150,9 @@ const api = {
   listMatches(filters = {}) {
     return apiPost("listMatches", filters);
   },
+  getReportPhoto(matchId) {
+    return apiPost("getReportPhoto", { matchId }, 120000);
+  },
   adminListAuditLog(filters = {}) {
     return apiPost("adminListAuditLog", filters);
   },
