@@ -2580,6 +2580,20 @@ window.addEventListener("load", () => {
     // single customer again just because it was selected.
     els.trialBalance.innerHTML =
       '<div class="empty-state">لا توجد حركات محفوظة محليًا لهذا العميل. استخدم زر مسح/إعادة مزامنة البيانات المحلية.</div>';
+    // شريط الملخص لا يفضل «جارٍ التحميل...» لعميل بلا حركات أصلًا.
+    // نفرّق بين مزامنة اكتملت (لا حركات فعلًا) ومزامنة لم تكتمل/فشلت.
+    let movementsSyncedAt = 0;
+    try {
+      movementsSyncedAt = Number(
+        localStorage.getItem(syncTimestampKey("movementsSyncedAt")) || 0);
+    } catch (err) {}
+    const strip = document.getElementById("customerSummaryStrip");
+    const last = strip?.querySelectorAll(".sum-value")[3];
+    if (last) {
+      last.textContent = movementsSyncedAt && !state.movementsSyncError
+        ? "لا توجد حركات مسجلة"
+        : "غير متاحة حتى اكتمال المزامنة";
+    }
   }
 
   function formatDateTime(value) {
@@ -2602,8 +2616,16 @@ window.addEventListener("load", () => {
     }
     const item = (label, value, rtl) =>
       `<div class="sum-item"><span class="label">${label}</span><div class="sum-value${rtl ? " rtl" : ""}">${escapeHtml(value)}</div></div>`;
+    // لو للعميل حسابا منزلي وكهرباء بالاسم الموحد، الشريط يعرض
+    // الإجمالي وتفصيله بدل مديونية حساب واحد فقط، زي المحضر.
+    const siblings = mahdarSiblingAccounts(c);
+    const debtItem = siblings.length > 1
+      ? item("إجمالي المديونية (منزلي + كهرباء)",
+          `${formatNumber(siblings.reduce((a, x) => a + (parseNum(x.balance) || 0), 0))} ` +
+          `(${siblings.map((x) => `${mahdarAccountType(x) === "electric" ? "كهرباء" : "منزلي"} ${formatNumber(x.balance)}`).join(" / ")})`, true)
+      : item("مديونية العميل بالسيستم", formatNumber(c.balance));
     strip.innerHTML =
-      item("مديونية العميل بالسيستم", formatNumber(c.balance)) +
+      debtItem +
       item("الاسم الموحد", c.unifiedName || c.name || "-", true) +
       item("المحافظة / المركز", [c.segment, c.companyChain].filter(Boolean).join(" / ") || "-", true) +
       item("آخر دفعة", "جارٍ التحميل...", true);
