@@ -2575,6 +2575,7 @@ window.addEventListener("load", () => {
     state.customerMovements = items;
     state.customerMovementSummary = sum;
     updateCustomerAlertStrip(sum);
+    autofillMatchExtraFields(state.selectedCustomer, items);
     renderTrialBalance(computeTrialBalanceClient(
       items, els.trialFromDate.value, els.trialToDate.value));
   }
@@ -2729,6 +2730,38 @@ window.addEventListener("load", () => {
     }
   }
 
+  // تعبئة تلقائية لحقول النموذج من بيانات العميل وحركاته المحلية،
+  // من غير الكتابة فوق أي قيمة أدخلها المحاسب أو استُعيدت من مسودة.
+  function autofillMatchExtraFields(customer, items) {
+    const c = customer || state.selectedCustomer;
+    if (!c || !c.account) return;
+    const fill = (el, value) => {
+      if (el && !el.value && value !== "" && value !== null && value !== undefined) {
+        el.value = value;
+      }
+    };
+    fill(els.m_currentAddress,
+      [c.companyChain, c.segment].filter(Boolean).join(" - "));
+    fill(els.m_whatsappNumbers, c.telephone || "");
+    if (Array.isArray(items) && items.length) {
+      const invoices = items.filter((i) =>
+        String(i.mvoucher || "").trim().toUpperCase() === "CUSI");
+      if (invoices.length) {
+        const last = invoices.reduce((a, b) =>
+          new Date(b.date) > new Date(a.date) ? b : a);
+        fill(els.m_lastInvoiceValue, toNumberInputValue(Math.abs(parseNum(last.amount) || 0)));
+        const d = new Date(last.date);
+        if (!Number.isNaN(d.getTime())) {
+          fill(els.m_lastInvoiceDate,
+            `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`);
+        }
+      }
+      const totals = computeTrialBalanceClient(items, null, null);
+      fill(els.m_withdrawalsValue, toNumberInputValue(totals.netSales));
+      fill(els.m_collectionsValue, toNumberInputValue(totals.netCollections));
+    }
+  }
+
   function prefillMatchFormFromCustomer(customer, resetEntryFields = false) {
     if (resetEntryFields) {
       // Never carry one customer's balances/notes into another customer's
@@ -2742,6 +2775,7 @@ window.addEventListener("load", () => {
     state.matchDateManuallyEdited = false;
     state.pendingSaveRequestId = "";
     restoreMatchDraft(customer);
+    autofillMatchExtraFields(customer, state.customerMovements);
     updateCalculatedFields();
   }
 
