@@ -1336,3 +1336,43 @@ form.extra-collapsed .extra-field { display: none; }
   .location-actions .muted { min-height: 0; justify-content: center; text-align: center; }
   .info-item { min-height: 68px; }
 }
+
+/* --- قائمة جانبية منزلقة على الموبايل --- */
+.menu-toggle { display: none; }
+.nav-overlay { display: none; }
+@media (max-width: 920px) {
+  .topbar {
+    position: sticky; top: 0; z-index: 40;
+    display: flex; align-items: center; gap: 12px;
+  }
+  .topbar-title { flex: 1; min-width: 0; }
+  .menu-toggle {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 46px; height: 46px; flex: 0 0 auto;
+    border: 1px solid var(--border-strong); border-radius: 13px;
+    background: var(--surface); color: var(--text); cursor: pointer;
+  }
+  .menu-toggle svg { width: 24px; height: 24px; }
+  body:not(.is-authenticated) .menu-toggle { display: none; }
+  .sidebar {
+    position: fixed; top: 0; inset-inline-start: 0; z-index: 60;
+    width: min(300px, 86vw); height: 100dvh;
+    padding: calc(18px + env(safe-area-inset-top)) 18px calc(18px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    transform: translateX(105%);
+    transition: transform 0.25s ease;
+    box-shadow: -18px 0 44px rgba(11, 46, 53, 0.35);
+  }
+  body.nav-open .sidebar { transform: translateX(0); }
+  .sidebar-nav { display: grid; overflow: visible; margin-inline: 0; padding-inline: 0; }
+  .nav-link { justify-content: flex-start; white-space: normal; }
+  .sidebar-note { display: flex; }
+  .nav-overlay {
+    display: block; position: fixed; inset: 0; z-index: 55;
+    background: rgba(8, 36, 42, 0.5);
+    opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
+  }
+  .nav-overlay.hidden { display: block; }
+  body.nav-open .nav-overlay { opacity: 1; pointer-events: auto; }
+  body.nav-open { overflow: hidden; }
+}

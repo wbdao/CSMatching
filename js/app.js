@@ -260,6 +260,18 @@
       saveMatchDraft();
     });
     els.captureLocationBtn.addEventListener("click", captureVisitLocation);
+    const menuToggleBtn = document.getElementById("menuToggleBtn");
+    const navOverlay = document.getElementById("navOverlay");
+    const setNavOpen = (open) => {
+      document.body.classList.toggle("nav-open", open);
+      menuToggleBtn?.setAttribute("aria-expanded", String(open));
+      menuToggleBtn?.setAttribute("aria-label", open ? "إغلاق القائمة" : "فتح القائمة");
+    };
+    menuToggleBtn?.addEventListener("click", () =>
+      setNavOpen(!document.body.classList.contains("nav-open")));
+    navOverlay?.addEventListener("click", () => setNavOpen(false));
+    document.querySelectorAll("[data-view-link]").forEach((link) =>
+      link.addEventListener("click", () => setNavOpen(false)));
     document.getElementById("toggleExtraFieldsBtn")?.addEventListener("click", (e) => {
       const collapsed = els.matchForm.classList.toggle("extra-collapsed");
       e.currentTarget.setAttribute("aria-expanded", String(!collapsed));
