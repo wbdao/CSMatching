@@ -1288,3 +1288,51 @@ form.extra-collapsed .extra-field { display: none; }
   .mahdar-bulk-grid { grid-template-columns: 1fr; }
   .mahdar-panel-row .btn { width: 100%; }
 }
+
+/* --- تناسق باقي الشاشات: نفس شبكة وارتفاعات شاشة المحضر --- */
+/* أزرار الفلاتر بنفس ارتفاع الحقول ومحاذاتها السفلية في كل الشاشات */
+.history-filters .btn,
+.users-toolbar .btn { min-height: 48px; height: 48px; }
+.worklist-filters .btn { width: 100%; }
+/* سجل التدقيق: بحث واسع + نوع عملية + زر، بدل 3 أعمدة متساوية وزر ممتد */
+#auditFilters { grid-template-columns: minmax(240px, 1.6fr) minmax(200px, 1fr) auto; }
+#auditFilters .btn { padding-inline: 30px; }
+/* ميزان العميل: التاريخان والزر في شبكة واحدة بارتفاع موحد */
+.trial-period {
+  display: grid;
+  grid-template-columns: minmax(170px, 240px) minmax(170px, 240px) auto;
+  gap: 12px; align-items: end;
+}
+.trial-period .btn { min-height: 48px; height: 48px; padding-inline: 24px; }
+/* بطاقات بيانات العميل والمؤشرات والإحصاءات: ارتفاع موحد داخل الصف */
+.customer-grid { margin-top: 16px; align-items: stretch; }
+.info-item { display: flex; flex-direction: column; justify-content: center; min-height: 76px; }
+.metrics-grid article, .user-stats article { display: flex; flex-direction: column; justify-content: center; min-height: 92px; }
+.quick-action-card { grid-template-rows: auto auto 1fr; }
+/* أزرار رأس الشاشات والمؤشرات على خط واحد */
+.section-head.row-between > .btn { margin-top: 4px; white-space: nowrap; }
+.metrics-head-actions .btn { min-height: 44px; }
+/* ترقيم الصفحات: زران متساويان */
+.pagination-bar .btn { min-width: 118px; min-height: 44px; }
+/* أزرار النماذج والموقع والصورة: ارتفاع موحد وحالة بجانبها بمحاذاة وسط */
+.form-actions .btn, .view-footer-actions .btn { min-height: 50px; }
+.location-actions .btn { min-height: 48px; }
+.location-actions .muted { display: inline-flex; align-items: center; min-height: 48px; }
+/* حقول النموذج ذات التلميحات: التلميح لا يزحزح الحقل المجاور */
+.form-grid .field, .calculation-grid .field { align-self: start; }
+@media (max-width: 920px) {
+  #auditFilters { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  #auditFilters .btn { grid-column: 1 / -1; width: 100%; }
+  .trial-period { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .trial-period .btn { grid-column: 1 / -1; width: 100%; }
+}
+@media (max-width: 720px) {
+  .history-filters .btn, .users-toolbar .btn, .trial-period .btn { min-height: 50px; height: 50px; }
+  .trial-period { grid-template-columns: 1fr; }
+  .form-actions:not(.sticky-actions) { display: grid; grid-template-columns: 1fr; }
+  .form-actions:not(.sticky-actions) .btn { width: 100%; }
+  #auditFilters { grid-template-columns: 1fr; }
+  .pagination-bar .btn { min-width: 0; }
+  .location-actions .muted { min-height: 0; justify-content: center; text-align: center; }
+  .info-item { min-height: 68px; }
+}
