@@ -270,6 +270,13 @@
     menuToggleBtn?.addEventListener("click", () =>
       setNavOpen(!document.body.classList.contains("nav-open")));
     navOverlay?.addEventListener("click", () => setNavOpen(false));
+    document.addEventListener("click", (e) => {
+      if (!document.body.classList.contains("nav-open")) return;
+      if (!e.target.closest(".sidebar") && !e.target.closest("#menuToggleBtn")) setNavOpen(false);
+    });
+    document.addEventListener("keydown", (e) => {
+      if (e.key === "Escape") setNavOpen(false);
+    });
     document.querySelectorAll("[data-view-link]").forEach((link) =>
       link.addEventListener("click", () => setNavOpen(false)));
     document.getElementById("toggleExtraFieldsBtn")?.addEventListener("click", (e) => {

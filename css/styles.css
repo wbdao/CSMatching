@@ -1372,7 +1372,6 @@ form.extra-collapsed .extra-field { display: none; }
     background: rgba(8, 36, 42, 0.5);
     opacity: 0; pointer-events: none; transition: opacity 0.25s ease;
   }
-  .nav-overlay.hidden { display: block; }
   body.nav-open .nav-overlay { opacity: 1; pointer-events: auto; }
   body.nav-open { overflow: hidden; }
 }
