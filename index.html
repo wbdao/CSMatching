@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261217-19" />
+  <link rel="stylesheet" href="css/styles.css?v=20261219-1" />
 </head>
 <body>
   <div class="app-shell">
@@ -465,29 +465,38 @@
                 </div>
               </div>
             </div>
-            <div class="view-footer-actions">
-              <label class="field" style="max-width:180px">
-                <span>سنة المحضر</span>
-                <input id="mahdarYear" type="number" inputmode="numeric" min="2020" max="2100" step="1" />
-              </label>
-              <button class="btn btn-secondary" type="button" id="printBlankMahdarBtn">طباعة محضر فارغ</button>
+            <div class="mahdar-panels">
+              <div class="mahdar-panel">
+                <h3>محضر فارغ</h3>
+                <div class="mahdar-panel-row">
+                  <label class="field mahdar-year-field">
+                    <span>سنة المحضر</span>
+                    <input id="mahdarYear" type="number" inputmode="numeric" min="2020" max="2100" step="1" />
+                  </label>
+                  <button class="btn btn-secondary" type="button" id="printBlankMahdarBtn">طباعة محضر فارغ</button>
+                </div>
+              </div>
+              <div class="mahdar-panel mahdar-panel-wide">
+                <h3>طباعة جماعية لمنطقة</h3>
+                <div class="mahdar-bulk-grid">
+                  <label class="field">
+                    <span>المحافظة</span>
+                    <select id="mahdarBulkSegment"><option value="">اختر المحافظة</option></select>
+                  </label>
+                  <label class="field">
+                    <span>المركز</span>
+                    <select id="mahdarBulkChain"><option value="">كل مراكز المحافظة</option></select>
+                  </label>
+                  <label class="field">
+                    <span>فلتر الحركات</span>
+                    <span class="checkbox-field"><input id="mahdarBulkOnlyMovements" type="checkbox" checked /> استبعاد العملاء بدون حركات</span>
+                  </label>
+                  <button class="btn btn-primary" type="button" id="printBulkMahdarBtn" disabled>طباعة محاضر المنطقة</button>
+                </div>
+                <p id="mahdarBulkCount" class="muted mahdar-bulk-count" aria-live="polite"></p>
+              </div>
             </div>
-            <div class="view-footer-actions">
-              <label class="field" style="max-width:220px">
-                <span>طباعة جماعية: المحافظة</span>
-                <select id="mahdarBulkSegment"><option value="">اختر المحافظة</option></select>
-              </label>
-              <label class="field" style="max-width:220px">
-                <span>المركز</span>
-                <select id="mahdarBulkChain"><option value="">كل مراكز المحافظة</option></select>
-              </label>
-              <label class="field" style="max-width:220px">
-                <span>فلتر الحركات</span>
-                <span><input id="mahdarBulkOnlyMovements" type="checkbox" checked /> استبعاد العملاء بدون حركات</span>
-              </label>
-              <button class="btn btn-primary" type="button" id="printBulkMahdarBtn" disabled>طباعة محاضر المنطقة</button>
-              <span id="mahdarBulkCount" class="muted" aria-live="polite"></span>
-            </div>
+            <h3 class="mahdar-search-title">محضر عميل محدد</h3>
             <form id="mahdarSearchForm" class="search-bar">
               <label class="field search-field">
                 <span class="sr-only">بحث عن عميل لطباعة محضره</span>
@@ -806,8 +815,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261217-19"></script>
-  <script src="js/app.js?v=20261217-19"></script>
+  <script src="js/api.js?v=20261219-1"></script>
+  <script src="js/app.js?v=20261219-1"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>
