@@ -13,7 +13,7 @@
   <link rel="preconnect" href="https://fonts.googleapis.com" />
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
   <link href="https://fonts.googleapis.com/css2?family=Cairo:wght@400;600;700;800&display=swap" rel="stylesheet" />
-  <link rel="stylesheet" href="css/styles.css?v=20261219-2" />
+  <link rel="stylesheet" href="css/styles.css?v=20261219-3" />
 </head>
 <body>
   <div class="app-shell">
@@ -78,9 +78,13 @@
       </div>
     </aside>
 
+    <div id="navOverlay" class="nav-overlay hidden"></div>
     <div class="main-column">
       <header class="topbar">
-        <div>
+        <button id="menuToggleBtn" class="menu-toggle" type="button" aria-label="فتح القائمة" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>
+        </button>
+        <div class="topbar-title">
           <p class="eyebrow" id="pageEyebrow">لوحة العمل الميدانية</p>
           <h1 id="pageTitle">مطابقة العملاء</h1>
         </div>
@@ -815,8 +819,8 @@
     </div>
   </div>
 
-  <script src="js/api.js?v=20261219-2"></script>
-  <script src="js/app.js?v=20261219-2"></script>
+  <script src="js/api.js?v=20261219-3"></script>
+  <script src="js/app.js?v=20261219-3"></script>
   <div id="globalLoader" class="global-loader hidden" role="status" aria-live="polite">
     <div class="loader-spinner" aria-hidden="true"></div>
     <span>جارٍ تنفيذ طلبك...</span>
