@@ -287,8 +287,8 @@
     });
     document.getElementById("m_reportPhoto")?.addEventListener("change", onReportPhotoSelected);
     document.getElementById("removeReportPhotoBtn")?.addEventListener("click", () => setReportPhoto(""));
-    document.getElementById("printMahdarBtn")?.addEventListener("click", printMatchReport);
-    document.getElementById("printMahdarBtn2")?.addEventListener("click", printMatchReport);
+    document.getElementById("printMahdarBtn")?.addEventListener("click", () => printMatchReport());
+    document.getElementById("printMahdarBtn2")?.addEventListener("click", () => printMatchReport());
     document.getElementById("printBlankMahdarBtn")?.addEventListener("click", () => printMatchReport(null, true));
     document.getElementById("mahdarSearchForm")?.addEventListener("submit", (e) => {
       e.preventDefault();
